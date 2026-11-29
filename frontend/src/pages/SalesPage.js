@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getSales, deleteSale, updateSalePaid, updateSale, exportSalesCSV, getClients, getAccessories, generateQuotePdf, getQuotesSalesMap } from '../lib/api';
+import { getSales, deleteSale, updateSalePaid, updateSale, exportSalesCSV, openExport, getClients, getAccessories, generateQuotePdf, getQuotesSalesMap } from '../lib/api';
 import { downloadHtmlAsPdf } from '../lib/pdfExport';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
@@ -100,7 +100,7 @@ export default function SalesPage() {
   };
 
   const handleExport = () => {
-    window.open(exportSalesCSV(), '_blank');
+    openExport(exportSalesCSV());
   };
 
   const handleReprint = (sale) => {

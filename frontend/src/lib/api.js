@@ -204,6 +204,12 @@ export const getDemoStats = () => api.get('/admin/demo-stats').then(r => r.data)
 // Export URLs
 export const exportFilamentsCSV = () => `${API}/export/filaments`;
 export const exportClientsCSV = () => `${API}/export/clients`;
+// Apre un export in una nuova scheda dopo aver rinnovato la sessione se scaduta
+export const openExport = async (url) => {
+  const w = window.open('', '_blank');
+  try { await api.get('/auth/me'); } catch { /* il login verra' richiesto dalla pagina */ }
+  if (w) w.location.href = url; else window.open(url, '_blank');
+};
 
 // Public site scripts (no auth)
 export const getPublicSiteScripts = () => api.get('/public/site-scripts').then(r => r.data);

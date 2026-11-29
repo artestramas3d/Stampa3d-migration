@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { getPurchases, createPurchase, deletePurchase, getFilaments, exportPurchasesCSV } from '../lib/api';
+import { getPurchases, createPurchase, deletePurchase, getFilaments, exportPurchasesCSV, openExport } from '../lib/api';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
@@ -96,7 +96,7 @@ export default function PurchasesPage() {
   };
 
   const handleExport = () => {
-    window.open(exportPurchasesCSV(), '_blank');
+    openExport(exportPurchasesCSV());
   };
 
   // Find existing filament with same material/brand/color

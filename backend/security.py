@@ -24,6 +24,13 @@ def hash_password(password: str) -> str:
     return _ph.hash(password)
 
 
+_DUMMY_HASH = _ph.hash("dummy-password-for-timing-equalization")
+
+
+def verify_dummy(plain: str) -> None:
+    verify_password(plain, _DUMMY_HASH)
+
+
 def verify_password(plain: str, hashed: str) -> bool:
     if not hashed:
         return False
@@ -111,9 +118,15 @@ RL_MAX = 5
 RL_WINDOW = timedelta(minutes=15)
 
 
+TRUSTED_PROXY_HOPS = int(os.environ.get("TRUSTED_PROXY_HOPS", "1"))
+
+
 def client_ip(request: Request) -> str:
-    ip = request.headers.get("x-real-ip") or request.headers.get("x-forwarded-for", "").split(",")[0].strip()
-    return ip or (request.client.host if request.client else "unknown")
+    # X-Forwarded-For: ogni proxy fidato aggiunge l'IP a destra; i valori a sinistra sono forniti dal client
+    xff = [p.strip() for p in request.headers.get("x-forwarded-for", "").split(",") if p.strip()]
+    if xff and TRUSTED_PROXY_HOPS > 0:
+        return xff[-min(TRUSTED_PROXY_HOPS, len(xff))]
+    return request.client.host if request.client else "unknown"
 
 
 async def ensure_rate_limit_indexes(db):
@@ -121,10 +134,10 @@ async def ensure_rate_limit_indexes(db):
     await db.rate_limits.create_index("expires_at", expireAfterSeconds=0)
 
 
-async def rl_check(db, key: str):
+async def rl_check(db, key: str, limit: int = RL_MAX):
     doc = await db.rate_limits.find_one({"key": key})
     now = datetime.now(timezone.utc)
-    if doc and doc.get("count", 0) >= RL_MAX and doc["expires_at"].replace(tzinfo=timezone.utc) > now:
+    if doc and doc.get("count", 0) >= limit and doc["expires_at"].replace(tzinfo=timezone.utc) > now:
         mins = max(1, int((doc["expires_at"].replace(tzinfo=timezone.utc) - now).total_seconds() // 60) + 1)
         raise HTTPException(status_code=429, detail=f"Troppi tentativi. Riprova tra {mins} minuti.")
 

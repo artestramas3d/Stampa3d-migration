@@ -27,7 +27,7 @@ import json
 import defusedxml.ElementTree as ET
 import smtplib
 from fastapi.responses import JSONResponse
-from security import (hash_password, verify_password, needs_rehash, validate_new_password, hash_token,
+from security import (hash_password, verify_password, verify_dummy, needs_rehash, validate_new_password, hash_token,
                       client_ip, rl_check, rl_hit, rl_reset, ensure_rate_limit_indexes, sanitize_html,
                       IS_PRODUCTION, ENVIRONMENT)
 from email.mime.text import MIMEText
@@ -183,6 +183,7 @@ JWT_ALGORITHM = "HS256"
 ACCESS_TTL = timedelta(minutes=15)
 SESSION_TTL = timedelta(days=7)
 SESSION_MAX_AGE = timedelta(days=30)
+PASSWORD_REHASH_ON_LOGIN = os.environ.get("PASSWORD_REHASH_ON_LOGIN", "true").lower() == "true"
 
 # Cookie domain (opzionale). Se impostato a ".artestramas3d.it" i cookie di sessione
 # sono condivisi tra `calcolatore.artestramas3d.it` e `shop.artestramas3d.it`.
@@ -214,6 +215,8 @@ def create_refresh_token(user_id: str, sid: str, rt: str) -> str:
 def _set_auth_cookies(response: Response, user_id: str, sid: str, rt: str):
     response.set_cookie(key="access_token", value=create_access_token(user_id, sid), max_age=int(ACCESS_TTL.total_seconds()), **_cookie_kwargs())
     response.set_cookie(key="refresh_token", value=create_refresh_token(user_id, sid, rt), max_age=int(SESSION_TTL.total_seconds()), **_cookie_kwargs())
+    flag = {**_cookie_kwargs(), "httponly": False}
+    response.set_cookie(key="has_session", value="1", max_age=int(SESSION_TTL.total_seconds()), **flag)
 
 async def start_session(response: Response, user_id: str, request: Request):
     # Punto di estensione per un futuro secondo fattore (2FA/passkey): verificarlo prima di chiamare start_session
@@ -236,6 +239,7 @@ def _clear_auth_cookies(response: Response):
     _dom = {"domain": COOKIE_DOMAIN} if COOKIE_DOMAIN else {}
     response.delete_cookie("access_token", path="/", **_dom)
     response.delete_cookie("refresh_token", path="/", **_dom)
+    response.delete_cookie("has_session", path="/", **_dom)
 
 async def get_current_user(request: Request) -> dict:
     token = request.cookies.get("access_token")
@@ -415,15 +419,17 @@ async def register(user: UserRegister, response: Response, request: Request):
     email = user.email.lower().strip()
     rl_key = f"register:{client_ip(request)}"
     await rl_check(db, rl_key)
-    await rl_hit(db, rl_key)
-    if not re.fullmatch(r"[^@\s]{1,64}@[^@\s]{1,190}\.[a-z]{2,24}", email):
-        raise HTTPException(status_code=400, detail="Email non valida")
-    if len(user.name or "") > 100:
-        raise HTTPException(status_code=400, detail="Nome troppo lungo")
-    existing = await db.users.find_one({"email": email})
-    if existing:
-        raise HTTPException(status_code=400, detail="Email già registrata")
-    await validate_new_password(user.password, email, user.name or "")
+    try:
+        if not re.fullmatch(r"[^@\s]{1,64}@[^@\s]{1,190}\.[a-z]{2,24}", email):
+            raise HTTPException(status_code=400, detail="Email non valida")
+        if len(user.name or "") > 100:
+            raise HTTPException(status_code=400, detail="Nome troppo lungo")
+        if await db.users.find_one({"email": email}):
+            raise HTTPException(status_code=400, detail="Email già registrata")
+        await validate_new_password(user.password, email, user.name or "")
+    except HTTPException:
+        await rl_hit(db, rl_key)
+        raise
     hashed = hash_password(user.password)
     verification_token = secrets.token_urlsafe(32)
     result = await db.users.insert_one({
@@ -461,11 +467,15 @@ async def register(user: UserRegister, response: Response, request: Request):
 @api_router.post("/auth/login")
 async def login(user: UserLogin, response: Response, request: Request):
     email = user.email.lower().strip()
-    rl_key = f"login:{client_ip(request)}:{email}"
+    rl_key, rl_email = f"login:{client_ip(request)}:{email}", f"login-email:{email}"
     await rl_check(db, rl_key)
+    await rl_check(db, rl_email, limit=20)
     db_user = await db.users.find_one({"email": email})
+    if not db_user:
+        verify_dummy(user.password[:256])
     if not db_user or not verify_password(user.password[:256], db_user.get("password_hash", "")):
         await rl_hit(db, rl_key)
+        await rl_hit(db, rl_email)
         raise HTTPException(status_code=401, detail="Credenziali non valide")
     await rl_reset(db, rl_key)
     user_id = str(db_user["_id"])
@@ -475,7 +485,7 @@ async def login(user: UserLogin, response: Response, request: Request):
         update_fields["is_active"] = True
         update_fields["deactivated_at"] = None
         update_fields["reactivated_at"] = datetime.now(timezone.utc).isoformat()
-    if needs_rehash(db_user.get("password_hash", "")):
+    if PASSWORD_REHASH_ON_LOGIN and needs_rehash(db_user.get("password_hash", "")):
         update_fields["password_hash"] = hash_password(user.password)
     await db.users.update_one({"_id": db_user["_id"]}, {"$set": update_fields})
     await start_session(response, user_id, request)
@@ -2566,6 +2576,7 @@ async def forgot_password(req: ForgotPasswordRequest, request: Request):
         "user_id": str(user["_id"]),
         "email": email,
         "token_hash": hash_token(reset_token),
+        "expires_at_dt": datetime.now(timezone.utc) + timedelta(hours=1),
         "expires_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
         "used": False,
         "created_at": datetime.now(timezone.utc).isoformat()
@@ -2665,6 +2676,8 @@ async def admin_delete_user(user_id: str, current_user: dict = Depends(require_a
     await db.users.delete_one({"_id": ObjectId(user_id)})
     # Clean up user data
     await db.filaments.delete_many({"user_id": user_id})
+    await db.sessions.delete_many({"user_id": user_id})
+    await db.password_resets.delete_many({"user_id": user_id})
     await db.printers.delete_many({"user_id": user_id})
     await db.sales.delete_many({"user_id": user_id})
     await db.purchases.delete_many({"user_id": user_id})
@@ -5153,6 +5166,7 @@ async def startup():
     await db.sessions.create_index("user_id")
     await db.sessions.create_index("max_expires_at", expireAfterSeconds=0)
     await db.password_resets.create_index("token_hash")
+    await db.password_resets.create_index("expires_at_dt", expireAfterSeconds=86400)
     # Migrazione: Cricut projects - machine_hours -> machine_minutes
     try:
         async for d in db.cricut_projects.find({"machine_hours": {"$exists": True}, "machine_minutes": {"$exists": False}}):

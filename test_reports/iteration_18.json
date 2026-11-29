@@ -1,0 +1,52 @@
+{
+  "summary": "Security hardening phase 1 regression test (backend + frontend). Backend: new suite test_security_regression_iter18.py has 38 tests, all passing, and the existing test_security_hardening.py passes 7/7. Frontend (Playwright): legacy testuser login works (hash migrated to $argon2id$). All main pages load with zero API errors >=400: Dashboard, Statistiche, Calcolatore 3D, Filamenti, Vendite, Acquisti, Clienti, Impostazioni, Profilo, Admin, Plotter, Preventivi, /listino, /news and a news detail page. Calculator calculate + Registra Vendita works. Sales detail and edit dialogs open. The Acquisto Multiplo dialog opens. Filament create/edit/delete works from the UI. Transparent refresh works: after deleting only the access_token cookie, both a full page reload and a POST from the SPA (create filament: 401 -> POST /auth/refresh 200 -> retry 200) succeed with no redirect. Logout revokes the session: old cookies give 401 on /auth/me and on /auth/refresh. Login page: show/hide toggle works and the 6th wrong attempt shows 'Troppi tentativi. Riprova tra 15 minuti.' in the UI. Register page: toggle and strength meter work; a short password is blocked on the client; '123456789012345' is rejected by the backend and its 400 message is shown; the passphrase registers and redirects to /. Profile change password: strength meter works; after a change the current session stays logged in and the other context gets 401. Reset password page: meter and toggle work and a valid reset succeeds. Forgot-password returns the generic message. CSRF: an evil Origin gets 403 and same-origin works. News sanitizing works on write and read. .3mf: a normal plate-json file imports; malformed files and zip bombs return a generic 400. Found 1 HIGH issue (the login rate limit can be bypassed by spoofing X-Forwarded-For) and 1 MEDIUM regression (CSV export fails once the 15-min access cookie has expired).",
+  "backend_issues": {
+    "critical": [
+      {"endpoint": "POST /api/auth/login (also register, forgot, reset)", "issue": "The rate limit can be bypassed. The key is login:{client_ip}:{email}, and client_ip() trusts the X-Forwarded-For value the client sends; in preview the ingress also builds X-Real-IP from it. Reproduced: 7 attempts with a different X-Forwarded-For each all returned 401 and never 429; rate_limits showed 7 separate keys with count 1. An attacker can brute-force any account without limit, so the requirement '5 failures -> 15 min block' does not hold.", "priority": "HIGH"}
+    ],
+    "minor": [
+      {"endpoint": "DELETE /api/admin/users/{id}", "issue": "Does not delete the user's sessions or password_resets documents. Not exploitable, because get_current_user requires the user to exist, but the data is left behind (GDPR). 12 such orphan sessions already exist in preview from other runs."},
+      {"endpoint": "password_resets collection", "issue": "No TTL index (sessions has one on max_expires_at), so used or expired reset tokens build up forever."},
+      {"endpoint": "POST /api/auth/register", "issue": "rl_hit runs before validation on every attempt, including successful ones. Only 5 registrations per IP per 15 min are possible, which can block users behind a shared NAT or office IP."},
+      {"endpoint": "POST /api/auth/login", "issue": "Email enumeration by timing: when the user does not exist the Argon2 or bcrypt verify is skipped. Measured about 0.12-0.14s for a missing user vs 0.17-0.29s for an existing one. Fix: verify against a dummy hash."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [
+      {"flow": "CSV export after the access cookie expires", "issue": "The export buttons open /api/export/* with window.open, so the axios refresh interceptor never runs. After about 15 min idle (only refresh_token left) the new tab shows {\"detail\":\"Non autenticato\"}. Reproduced on export-sales-btn. Fix: call POST /api/auth/refresh (or api.get('/auth/me')) before window.open, or download via api.get(..., {responseType:'blob'}).", "affected_selectors": ["[data-testid='export-sales-btn']", "[data-testid='export-filaments-btn']", "[data-testid='export-clients-btn']", "PurchasesPage CSV button"]},
+      {"flow": "Anonymous page load", "issue": "For every logged-out visitor, AuthContext GET /auth/me returns 401, which triggers POST /auth/refresh 401 (seen twice per load with StrictMode). The result is correct, but it adds useless requests and console 401 noise on public pages (login, shop, news). Fix: skip the refresh when the 401 comes from the initial /auth/me with no session, or have the backend expose a non-httpOnly 'has_session' flag cookie."}
+    ],
+    "design_issues": [
+      {"screen": "Register / Profile strength meter", "issues": ["The meter shows 'Accettabile' (green) for sequences like '123456789012345' that the backend rejects as 'troppo prevedibile'. Port _is_sequence to passwordStrength() so the meter matches the backend."]},
+      {"screen": "All pages (cookie banner)", "issues": ["Probably pre-existing: the cookie banner sits above Radix dialogs and blocks clicks on dialog buttons, e.g. the Nuovo Filamento 'Aggiungi' button, until the cookie choice is made."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_security_regression_iter18.py", "/app/backend/tests/test_security_hardening.py", "/app/test_reports/pytest/iter18.xml"],
+  "action_items": [
+    "HIGH: Make the login rate limit independent of client-controlled headers. Add a per-email counter (key login:email:{email}, 5 failures -> 15 min) next to the IP+email key. Only trust X-Forwarded-For/X-Real-IP from a configured trusted proxy (e.g. the right-most XFF hop added by your own nginx). Apply the same to the register, forgot and reset keys.",
+    "MEDIUM: CSV exports (sales, purchases, filaments, clients) must refresh the session before window.open, or download via axios blob.",
+    "Minor: Admin user delete should also remove sessions and password_resets for that user_id.",
+    "Minor: Add a TTL index on password_resets (store expires_at as a Date).",
+    "Minor: Register rate limit should count failures only (or allow a higher limit) so shared IPs are not blocked.",
+    "Minor: Use a dummy hash verify for unknown emails at login to remove the timing difference.",
+    "Minor: Make the frontend passwordStrength() reject sequences the same way the backend does.",
+    "Minor: Avoid the /auth/refresh call for anonymous visitors.",
+    "Test hygiene: /app/backend/tests/test_newsletter_3mf.py really sends newsletters to ALL users (incl. artestramas3d@gmail.com) when run. They were blocked in preview only because the SMTP IP is blacklisted. Mark those tests skip or targeted-only."
+  ],
+  "critical_code_review_comments": [
+    "security.client_ip(): trusts x-real-ip / the first x-forwarded-for entry, which the client can spoof (see HIGH issue).",
+    "authRefresh.js posts to the relative '/api/auth/refresh'. That is fine while API and frontend share a host (nginx /api/ on each domain, as the api.js comment says), but it will break if the API ever moves to a separate origin.",
+    "server.py is 5175 lines and should be split into routers (auth, admin, news, 3mf, sales).",
+    "Sanitizing news content_html is good. cover_image and excerpt are not sanitized; only render them as an img src or plain text.",
+    "CSRF middleware allows unsafe requests that have neither Origin nor Referer. This is acceptable together with SameSite=Lax cookies; just noting it."
+  ],
+  "updated_files": ["/app/backend/tests/test_security_regression_iter18.py (new)"],
+  "success_rate": {"backend": "100% of tests (45/45) passed; 1 HIGH security gap found by a manual probe", "frontend": "95% (all requested flows work; CSV export after access-token expiry fails)"},
+  "test_credentials": "testuser@example.com / password123 (unchanged, still works; hash is now argon2id). Disposable sectest_* users were created and then deleted.",
+  "seed_data_creation": "None kept. sectest_* users, the TEST_ filament, TEST_SecSale sales and TEST_Sec news were all deleted by id. The 2 TEST_ newsletters created by accidentally running test_newsletter_3mf.py were deleted by id. rate_limits was cleared at the end.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && export MONGO_URL/DB_NAME from .env, REACT_APP_BACKEND_URL=<public url>; pytest tests/test_security_regression_iter18.py -p no:xdist. The suite clears rate_limits and cleans up its own users through the admin API. Do NOT run test_newsletter_3mf.py fully (it sends newsletters to all users). Retest: XFF spoof bypass (send 7 logins with different X-Forwarded-For; expect 429 by the 6th) and CSV export after deleting the access_token cookie. All test traffic comes from container IP 35.193.209.116, so the shared register limit (5/15min) can trigger; clear rate_limits if it does.",
+  "rca of the issue": "Rate limit bypass: security.client_ip() returns request.headers['x-real-ip'] or the first X-Forwarded-For value. The preview ingress builds X-Real-IP from the client-supplied XFF, so the attacker controls the IP part of the rate-limit key. Repro: for i in 1..7: curl -X POST /api/auth/login -H 'X-Forwarded-For: 10.0.0.$i' -d '{email,wrong}' gives 401 x7 and never 429. Fix: add a per-account counter and use a trusted-proxy-aware IP. CSV export: window.open() is a top-level navigation, not an axios call, so the 401 interceptor does not run once the 15-min access cookie expires."
+}

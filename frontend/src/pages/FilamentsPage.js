@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { getFilaments, createFilament, updateFilament, deleteFilament, exportFilamentsCSV } from '../lib/api';
+import { getFilaments, createFilament, updateFilament, deleteFilament, exportFilamentsCSV, openExport } from '../lib/api';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
@@ -126,7 +126,7 @@ export default function FilamentsPage() {
           <p className="text-muted-foreground mt-1">Gestisci il tuo inventario di filamenti</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" size="sm" onClick={() => window.open(exportFilamentsCSV(), '_blank')} data-testid="export-filaments-btn">
+          <Button variant="outline" size="sm" onClick={() => openExport(exportFilamentsCSV())} data-testid="export-filaments-btn">
             <Download className="w-4 h-4 mr-1.5" /> CSV
           </Button>
           <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>

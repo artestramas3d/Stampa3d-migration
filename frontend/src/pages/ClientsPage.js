@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { getClients, createClient, updateClient, deleteClient, getClientSales, exportClientsCSV } from '../lib/api';
+import { getClients, createClient, updateClient, deleteClient, getClientSales, exportClientsCSV, openExport } from '../lib/api';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
@@ -85,7 +85,7 @@ export default function ClientsPage() {
           <p className="text-muted-foreground text-sm">{clients.length} clienti registrati</p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => window.open(exportClientsCSV(), '_blank')} data-testid="export-clients-btn">
+          <Button variant="outline" size="sm" onClick={() => openExport(exportClientsCSV())} data-testid="export-clients-btn">
             <Download className="w-4 h-4 mr-1.5" /> CSV
           </Button>
           <Button size="sm" onClick={() => { setShowForm(true); setEditingId(null); setFormData(emptyForm); }} data-testid="add-client-btn">
