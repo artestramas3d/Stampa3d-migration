@@ -212,6 +212,13 @@ App web calcolatore costi stampa 3D per maker. Traccia costi, materiali, vendite
 - Fix Ristampa: navigava a /calculator (redirect perdeva i parametri) -> ora /print3d/calculator; ricarica anche quantita' lotto (batch_total)
 - Stampe Recenti: un lotto compare una sola volta; Ristampa nascosta per vendite plotter/manuali
 
+## 2026-06 — Categorie prodotti + suggerimenti nome (DONE, tested iteration_17)
+- Impostazioni > Categorie Prodotti (nome + colore, rinomina, elimina; "Senza categoria" riservato)
+- Calcolatore e modifica vendita: suggerimenti nomi gia' usati (auto-categoria, normalizza maiuscole), select categoria
+- Vendite: badge categoria, filtro categoria, "Unisci / Categorie" (rinomina in blocco + assegna categoria)
+- Statistiche: donut "Vendite per categoria"
+- API: /api/product-categories CRUD, GET /api/sales/product-names, POST /api/sales/bulk-rename
+
 ## Backlog
 - P2: Stripe marketplace digitale; Telegram bot admin
 - P3: refactor server.py e AdminPanelPage.js; cookie banner sopra i dialog (z-index globale)

@@ -1767,7 +1767,16 @@ async def get_product_categories(current_user: dict = Depends(get_current_user))
         {"$group": {"_id": "$category_id", "n": {"$sum": 1}}}])}
     return [{**c, "sales_count": counts.get(c["id"], 0)} for c in cats]
 
+async def _valid_category_id(uid: str, cat_id: Optional[str]) -> str:
+    if not cat_id:
+        return ""
+    if not ObjectId.is_valid(cat_id) or not await db.product_categories.find_one({"_id": ObjectId(cat_id), "user_id": uid}):
+        raise HTTPException(status_code=404, detail="Categoria non trovata")
+    return cat_id
+
 async def _check_category_name(uid: str, name: str, exclude_id: str = None):
+    if name.lower() == "senza categoria":
+        raise HTTPException(status_code=400, detail="Nome riservato, scegline un altro")
     q = {"user_id": uid, "name": {"$regex": f"^{re.escape(name)}$", "$options": "i"}}
     if exclude_id:
         q["_id"] = {"$ne": ObjectId(exclude_id)}
@@ -1880,7 +1889,7 @@ async def update_sale(sale_id: str, request: UpdateSaleRequest, current_user: di
     if request.client_id is not None:
         update_fields["client_id"] = request.client_id
     if request.category_id is not None:
-        update_fields["category_id"] = request.category_id
+        update_fields["category_id"] = await _valid_category_id(current_user["id"], request.category_id)
 
     # Ricalcola accessory_cost se accessori cambiati
     new_accessory_cost = None
@@ -1985,6 +1994,7 @@ async def get_recent_sales(current_user: dict = Depends(get_current_user), limit
 @api_router.post("/sales")
 async def create_sale(sale: SaleCreate, current_user: dict = Depends(get_current_user)):
     is_3d = sale.source_module not in ("cricut", "manuale")
+    category_id = await _valid_category_id(current_user["id"], sale.category_id)
     printer = {}
     if sale.printer_id:
         if not ObjectId.is_valid(sale.printer_id):
@@ -2094,7 +2104,7 @@ async def create_sale(sale: SaleCreate, current_user: dict = Depends(get_current
             "client_id": sale.client_id or "",
             "shipping_cost": round(shipping_cost / quantity, 2),
             "source_module": sale.source_module if sale.source_module in ("3d", "cricut", "manuale") else "3d",
-            "category_id": sale.category_id or "",
+            "category_id": category_id,
             "cricut_project_id": sale.cricut_project_id or "",
             "created_at": datetime.now(timezone.utc).isoformat()
         }

@@ -1,0 +1,35 @@
+{
+  "summary": "Tested Product Categories + name suggestions + merge/bulk-rename feature end-to-end. Backend: 14/14 pytest pass (categories CRUD incl. case-insensitive duplicate on create & rename, 400/404 validation, unauth, sales_count, delete clears sales.category_id, POST/PATCH sale category_id, GET /sales returns category_id+category_name, /sales/product-names count + latest category, bulk-rename rename+category / category-only / clear category / validation 400/404, analytics by_category with color_hex and 'Senza categoria' #737373). Frontend: Settings card (add via Enter and button, duplicate error toast, rename + color edit persisted after reload, delete with confirm dialog); Calculator (datalist suggestions, register sale with category, name+category reset, new name in suggestions, exact name typing auto-selects category incl. case-insensitive, copy from Stampe Recenti restores category); Sales page (badge, category filter incl. 'Senza categoria' and 'Tutte', edit dialog datalist + category select -> badge updated, merge dialog search/select/new name/category -> toast '2 vendite aggiornate', table shows merged name + badges); Ristampa restores name+category in calculator; Statistiche donut 'Vendite per categoria' with category color and products table grouped by merged name (2 pezzi). No functional bugs found.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "PATCH /api/sales/{id}, POST /api/sales", "issue": "category_id is stored without verifying it belongs to the user's product_categories (bulk-rename validates, these don't). Not exploitable for data leak (name lookup is user-scoped) but allows orphan ids."},
+      {"endpoint": "GET /api/stats/analytics by_category", "issue": "If a user creates a category literally named 'Senza categoria' it collides with the fallback bucket in analytics._categories (merged into one row). Consider reserving the name or keying by id."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Calculator / Edit sale name input", "issues": ["Case-insensitive match auto-selects the category but keeps the user's casing (e.g. 'test_calc keychain' vs existing 'TEST_Calc Keychain'), so a new distinct product name is created in statistics. Consider normalizing to the existing name on match/blur."]},
+      {"screen": "Settings > Categorie Prodotti", "issues": ["Edit mode has no cancel button (only save)", "sales_count does not refresh until page reload"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_product_categories.py", "/app/test_reports/pytest/pytest_categories.xml"],
+  "action_items": [
+    "Optional: validate category_id ownership in POST /api/sales and PATCH /api/sales/{id}",
+    "Optional: reserve 'Senza categoria' name or key analytics by category id",
+    "Optional: normalize product name casing to existing suggestion on case-insensitive match"
+  ],
+  "critical_code_review_comments": [
+    "analytics._categories queries db.product_categories twice (names & colors) - single query suffices",
+    "PATCH /api/sales/{id} uses ObjectId(sale_id) without is_valid check -> 500 on malformed id (pre-existing)",
+    "MergeProductsDialog test ids merge-item-N are indexes of the filtered list (shift with search) - fine but note for tests"
+  ],
+  "updated_files": ["/app/backend/tests/test_product_categories.py"],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "seed_data_creation": "None persisted. Test categories/sales created by pytest and UI were deleted by id; Nero filament remaining_grams restored to -40 after calculator sale; the 2 real sales (Portachiavi Logo, Test HM Product) untouched (no category, original names).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Calculator 'Registra Vendita' deducts grams from filament (Nero 69c805e0...) - restore via PUT /api/filaments/{id} {remaining_grams}. DELETE /api/sales does not restore grams. Analytics category color field is color_hex. Use manuale source_module sales via API for quick test data (no printer/filament needed). Cookie banner: cookie-accept-all."
+}

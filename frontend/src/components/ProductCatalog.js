@@ -23,7 +23,8 @@ export function ProductNameInput({ value, onChange, names, onPickExisting, class
   };
   return (
     <>
-      <input list={listId} autoComplete="off" value={value} onChange={(e) => handle(e.target.value)} className={className} {...props} />
+      <input list={listId} autoComplete="off" value={value} onChange={(e) => handle(e.target.value)} className={className}
+        onBlur={() => { const m = names.find(n => n.name.toLowerCase() === (value || '').trim().toLowerCase()); if (m && m.name !== value) onChange(m.name); }} {...props} />
       <datalist id={listId}>
         {names.map(n => <option key={n.name} value={n.name}>{`${n.count} vendite`}</option>)}
       </datalist>

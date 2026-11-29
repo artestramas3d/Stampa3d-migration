@@ -3,7 +3,7 @@ import { getProductCategories, createProductCategory, updateProductCategory, del
 import { Card, CardContent, CardHeader, CardTitle } from './ui/card';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
-import { Tags, Plus, Trash2, Check, Pencil } from 'lucide-react';
+import { Tags, Plus, Trash2, Check, Pencil, X } from 'lucide-react';
 import { toast } from 'sonner';
 
 const PALETTE = ['#F97316', '#3B82F6', '#10B981', '#EAB308', '#EC4899', '#8B5CF6', '#14B8A6', '#EF4444'];
@@ -30,6 +30,7 @@ function CategoryRow({ cat, onSaved, onDeleted }) {
       {editing
         ? <Button size="icon" variant="ghost" className="h-7 w-7" onClick={save} data-testid={`category-save-${cat.id}`}><Check className="w-3.5 h-3.5 text-emerald-500" /></Button>
         : <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setEditing(true)} data-testid={`category-edit-${cat.id}`}><Pencil className="w-3.5 h-3.5" /></Button>}
+      {editing && <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => { setName(cat.name); setColor(cat.color); setEditing(false); }} data-testid={`category-cancel-${cat.id}`}><X className="w-3.5 h-3.5" /></Button>}
       <Button size="icon" variant="ghost" className="h-7 w-7" onClick={remove} data-testid={`category-delete-${cat.id}`}><Trash2 className="w-3.5 h-3.5 text-destructive" /></Button>
     </div>
   );
