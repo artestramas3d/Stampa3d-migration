@@ -11,13 +11,15 @@ import { Checkbox } from '../components/ui/checkbox';
 import { Badge } from '../components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { Label } from '../components/ui/label';
-import { Download, Trash2, Receipt, Search, CheckCircle, Clock, ArrowUpDown, Printer, Pencil, Plus, X, Truck, FileText } from 'lucide-react';
+import { Download, Trash2, Receipt, Search, CheckCircle, Clock, ArrowUpDown, Printer, Pencil, Plus, X, Truck, FileText, Info } from 'lucide-react';
 import { toast } from 'sonner';
 import { DecimalInput } from '../components/DecimalInput';
+import { SaleDetailsDialog } from '../components/SaleDetailsDialog';
 
 export default function SalesPage() {
   const navigate = useNavigate();
   const [sales, setSales] = useState([]);
+  const [detailsSale, setDetailsSale] = useState(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [monthFilter, setMonthFilter] = useState('all');
@@ -102,9 +104,10 @@ export default function SalesPage() {
       print_time_hours: sale.print_time_hours || 2,
       design_hours: sale.design_hours || 0,
       accessories: sale.accessories || [],
-      product_name: sale.product_name || ''
+      product_name: sale.product_name || '',
+      quantity: sale.batch_total || sale.quantity || 1
     }));
-    navigate(`/calculator?${params.toString()}`);
+    navigate(`/print3d/calculator?${params.toString()}`);
   };
 
   const handleOpenQuoteDialog = (sale) => {
@@ -400,7 +403,10 @@ export default function SalesPage() {
                       <TableCell className="font-mono text-muted-foreground">{sale.date}</TableCell>
                       <TableCell>
                         <div className="flex items-center gap-2">
-                          <span className="font-semibold">{sale.product_name}</span>
+                          <button type="button" onClick={() => setDetailsSale(sale)} className="font-semibold text-left hover:text-primary transition-colors" data-testid={`sale-name-${sale.id}`}>{sale.product_name}</button>
+                          <button type="button" onClick={() => setDetailsSale(sale)} className="text-muted-foreground hover:text-primary transition-colors" title="Dettagli" data-testid={`sale-info-${sale.id}`}>
+                            <Info className="w-3.5 h-3.5" />
+                          </button>
                           {sale.batch_total > 1 && (
                             <Badge variant="outline" className="text-[10px]">
                               {sale.batch_index}/{sale.batch_total}
@@ -703,6 +709,7 @@ export default function SalesPage() {
           )}
         </DialogContent>
       </Dialog>
+      <SaleDetailsDialog sale={detailsSale} onClose={() => setDetailsSale(null)} accessoriesList={accessoriesList} onReprint={handleReprint} />
     </div>
   );
 }

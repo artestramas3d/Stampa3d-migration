@@ -1725,6 +1725,7 @@ async def get_sales(current_user: dict = Depends(get_current_user)):
             "filament_cost": doc.get("filament_cost", 0),
             "electricity_cost": doc.get("electricity_cost", 0),
             "depreciation_cost": doc.get("depreciation_cost", 0),
+            "accessories_cost": doc.get("accessories_cost", 0),
             "total_cost": doc.get("total_cost", 0),
             "sale_price": doc.get("sale_price", 0),
             "net_profit": doc.get("net_profit", 0),
@@ -1871,7 +1872,8 @@ async def get_recent_sales(current_user: dict = Depends(get_current_user), limit
             "labor_hours": doc.get("labor_hours", 0),
             "design_hours": doc.get("design_hours", 0),
             "client_id": doc.get("client_id", ""),
-            "client_name": doc.get("client_name", "")
+            "client_name": doc.get("client_name", ""),
+            "batch_total": doc.get("batch_total")
         })
     return result
 

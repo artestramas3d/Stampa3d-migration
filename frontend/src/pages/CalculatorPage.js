@@ -169,6 +169,7 @@ export default function CalculatorPage() {
             design_hours: rp.design_hours || 0,
             accessories: validAccessories,
             product_name: rp.product_name || '',
+            quantity: rp.quantity || 1,
           }));
           
           // Clean URL
@@ -329,7 +330,7 @@ export default function CalculatorPage() {
       print_time_hours: sale.print_time_hours || 2,
       labor_hours: 0,
       design_hours: sale.design_hours || 0,
-      quantity: sale.quantity || 1,
+      quantity: sale.batch_total || sale.quantity || 1,
       accessories: validAccessories,
       product_name: sale.product_name || '',
       margin_percent: formData.margin_percent,
