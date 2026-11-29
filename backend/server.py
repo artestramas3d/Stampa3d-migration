@@ -369,6 +369,7 @@ class SaleCreate(BaseModel):
     source_module: str = "3d"  # "3d" | "cricut" | "manuale"
     cricut_project_id: Optional[str] = None  # link a preventivo Cricut se applicabile
     total_cost_override: Optional[float] = None  # costo totale lotto dal calcolatore (include attrezzature, extra, scarti)
+    category_id: str = ""
 
 # Template for saving print configurations
 class PrintTemplateCreate(BaseModel):
@@ -1712,6 +1713,7 @@ async def get_sales(current_user: dict = Depends(get_current_user)):
     clients_map = {}
     async for c in db.clients.find({"user_id": current_user["id"]}):
         clients_map[str(c["_id"])] = c.get("name", "")
+    categories_map = {str(c["_id"]): c.get("name", "") async for c in db.product_categories.find({"user_id": current_user["id"]})}
     result = []
     async for doc in db.sales.find({"user_id": current_user["id"]}).sort("date", -1):
         cid = doc.get("client_id", "") or ""
@@ -1743,9 +1745,102 @@ async def get_sales(current_user: dict = Depends(get_current_user)):
             "client_name": clients_map.get(cid, ""),
             "shipping_cost": doc.get("shipping_cost", 0),
             "source_module": doc.get("source_module", "3d"),
-            "cricut_project_id": doc.get("cricut_project_id", "")
+            "cricut_project_id": doc.get("cricut_project_id", ""),
+            "category_id": doc.get("category_id", ""),
+            "category_name": categories_map.get(doc.get("category_id", ""), "")
         })
     return result
+
+# Product categories (per user)
+class ProductCategoryIn(BaseModel):
+    name: str
+    color: str = "#F97316"
+
+def _category_out(doc):
+    return {"id": str(doc["_id"]), "name": doc.get("name", ""), "color": doc.get("color", "#F97316")}
+
+@api_router.get("/product-categories")
+async def get_product_categories(current_user: dict = Depends(get_current_user)):
+    cats = [_category_out(d) async for d in db.product_categories.find({"user_id": current_user["id"]}).sort("name", 1)]
+    counts = {r["_id"]: r["n"] async for r in db.sales.aggregate([
+        {"$match": {"user_id": current_user["id"], "category_id": {"$in": [c["id"] for c in cats]}}},
+        {"$group": {"_id": "$category_id", "n": {"$sum": 1}}}])}
+    return [{**c, "sales_count": counts.get(c["id"], 0)} for c in cats]
+
+async def _check_category_name(uid: str, name: str, exclude_id: str = None):
+    q = {"user_id": uid, "name": {"$regex": f"^{re.escape(name)}$", "$options": "i"}}
+    if exclude_id:
+        q["_id"] = {"$ne": ObjectId(exclude_id)}
+    if await db.product_categories.find_one(q):
+        raise HTTPException(status_code=400, detail="Esiste gia' una categoria con questo nome")
+
+@api_router.post("/product-categories")
+async def create_product_category(cat: ProductCategoryIn, current_user: dict = Depends(get_current_user)):
+    name = cat.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Nome categoria obbligatorio")
+    await _check_category_name(current_user["id"], name)
+    doc = {"user_id": current_user["id"], "name": name, "color": cat.color, "created_at": datetime.now(timezone.utc).isoformat()}
+    res = await db.product_categories.insert_one(doc)
+    doc["_id"] = res.inserted_id
+    return {**_category_out(doc), "sales_count": 0}
+
+@api_router.put("/product-categories/{cat_id}")
+async def update_product_category(cat_id: str, cat: ProductCategoryIn, current_user: dict = Depends(get_current_user)):
+    if not ObjectId.is_valid(cat_id):
+        raise HTTPException(status_code=400, detail="ID non valido")
+    name = cat.name.strip()
+    if not name:
+        raise HTTPException(status_code=400, detail="Nome categoria obbligatorio")
+    await _check_category_name(current_user["id"], name, cat_id)
+    res = await db.product_categories.update_one({"_id": ObjectId(cat_id), "user_id": current_user["id"]}, {"$set": {"name": name, "color": cat.color}})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Categoria non trovata")
+    return {"id": cat_id, "name": name, "color": cat.color}
+
+@api_router.delete("/product-categories/{cat_id}")
+async def delete_product_category(cat_id: str, current_user: dict = Depends(get_current_user)):
+    if not ObjectId.is_valid(cat_id):
+        raise HTTPException(status_code=400, detail="ID non valido")
+    res = await db.product_categories.delete_one({"_id": ObjectId(cat_id), "user_id": current_user["id"]})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Categoria non trovata")
+    await db.sales.update_many({"user_id": current_user["id"], "category_id": cat_id}, {"$set": {"category_id": ""}})
+    return {"message": "Categoria eliminata"}
+
+@api_router.get("/sales/product-names")
+async def get_product_names(current_user: dict = Depends(get_current_user)):
+    rows = db.sales.aggregate([
+        {"$match": {"user_id": current_user["id"], "product_name": {"$nin": ["", None]}}},
+        {"$sort": {"created_at": -1}},
+        {"$group": {"_id": "$product_name", "count": {"$sum": 1}, "category_id": {"$first": "$category_id"}, "last_date": {"$first": "$date"}}},
+        {"$sort": {"count": -1}},
+    ])
+    return [{"name": r["_id"], "count": r["count"], "category_id": r.get("category_id") or "", "last_date": r.get("last_date", "")} async for r in rows]
+
+class BulkSaleRename(BaseModel):
+    product_names: List[str]
+    new_name: Optional[str] = None
+    category_id: Optional[str] = None
+
+@api_router.post("/sales/bulk-rename")
+async def bulk_rename_sales(req: BulkSaleRename, current_user: dict = Depends(get_current_user)):
+    uid = current_user["id"]
+    if not req.product_names:
+        raise HTTPException(status_code=400, detail="Seleziona almeno un prodotto")
+    update = {}
+    if req.new_name is not None and req.new_name.strip():
+        update["product_name"] = req.new_name.strip()
+    if req.category_id is not None:
+        if req.category_id:
+            valid = ObjectId.is_valid(req.category_id) and await db.product_categories.find_one({"_id": ObjectId(req.category_id), "user_id": uid})
+            if not valid:
+                raise HTTPException(status_code=404, detail="Categoria non trovata")
+        update["category_id"] = req.category_id
+    if not update:
+        raise HTTPException(status_code=400, detail="Indica un nuovo nome o una categoria")
+    res = await db.sales.update_many({"user_id": uid, "product_name": {"$in": req.product_names}}, {"$set": update})
+    return {"updated": res.modified_count, "matched": res.matched_count}
 
 # Update sale payment status
 class UpdatePaidRequest(BaseModel):
@@ -1771,6 +1866,7 @@ class UpdateSaleRequest(BaseModel):
     client_id: Optional[str] = None
     accessories: Optional[List[AccessoryUsage]] = None
     shipping_cost: Optional[float] = None
+    category_id: Optional[str] = None
 
 @api_router.patch("/sales/{sale_id}")
 async def update_sale(sale_id: str, request: UpdateSaleRequest, current_user: dict = Depends(get_current_user)):
@@ -1783,6 +1879,8 @@ async def update_sale(sale_id: str, request: UpdateSaleRequest, current_user: di
         update_fields["product_name"] = request.product_name
     if request.client_id is not None:
         update_fields["client_id"] = request.client_id
+    if request.category_id is not None:
+        update_fields["category_id"] = request.category_id
 
     # Ricalcola accessory_cost se accessori cambiati
     new_accessory_cost = None
@@ -1879,7 +1977,8 @@ async def get_recent_sales(current_user: dict = Depends(get_current_user), limit
             "design_hours": doc.get("design_hours", 0),
             "client_id": doc.get("client_id", ""),
             "client_name": doc.get("client_name", ""),
-            "batch_total": doc.get("batch_total")
+            "batch_total": doc.get("batch_total"),
+            "category_id": doc.get("category_id", "")
         })
     return result
 
@@ -1995,6 +2094,7 @@ async def create_sale(sale: SaleCreate, current_user: dict = Depends(get_current
             "client_id": sale.client_id or "",
             "shipping_cost": round(shipping_cost / quantity, 2),
             "source_module": sale.source_module if sale.source_module in ("3d", "cricut", "manuale") else "3d",
+            "category_id": sale.category_id or "",
             "cricut_project_id": sale.cricut_project_id or "",
             "created_at": datetime.now(timezone.utc).isoformat()
         }

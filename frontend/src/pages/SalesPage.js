@@ -11,15 +11,22 @@ import { Checkbox } from '../components/ui/checkbox';
 import { Badge } from '../components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '../components/ui/dialog';
 import { Label } from '../components/ui/label';
-import { Download, Trash2, Receipt, Search, CheckCircle, Clock, ArrowUpDown, Printer, Pencil, Plus, X, Truck, FileText, Info } from 'lucide-react';
+import { Download, Trash2, Receipt, Search, CheckCircle, Clock, ArrowUpDown, Printer, Pencil, Plus, X, Truck, FileText, Info, Merge } from 'lucide-react';
 import { toast } from 'sonner';
 import { DecimalInput } from '../components/DecimalInput';
 import { SaleDetailsDialog } from '../components/SaleDetailsDialog';
+import { MergeProductsDialog } from '../components/MergeProductsDialog';
+import { ProductNameInput, CategorySelect, CategoryBadge, useProductCatalog } from '../components/ProductCatalog';
 
 export default function SalesPage() {
   const navigate = useNavigate();
   const [sales, setSales] = useState([]);
   const [detailsSale, setDetailsSale] = useState(null);
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState('all');
+  const [editCategoryId, setEditCategoryId] = useState('');
+  const [catalogVersion, setCatalogVersion] = useState(0);
+  const { names: productNames, categories } = useProductCatalog([catalogVersion]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [monthFilter, setMonthFilter] = useState('all');
@@ -105,7 +112,8 @@ export default function SalesPage() {
       design_hours: sale.design_hours || 0,
       accessories: sale.accessories || [],
       product_name: sale.product_name || '',
-      quantity: sale.batch_total || sale.quantity || 1
+      quantity: sale.batch_total || sale.quantity || 1,
+      category_id: sale.category_id || ''
     }));
     navigate(`/print3d/calculator?${params.toString()}`);
   };
@@ -186,6 +194,7 @@ export default function SalesPage() {
     setEditClientId(sale.client_id || 'none');
     setEditAccessories((sale.accessories || []).map(a => ({ accessory_id: a.accessory_id, quantity: a.quantity || 1 })));
     setEditShipping(sale.shipping_cost || 0);
+    setEditCategoryId(sale.category_id || '');
   };
 
   const addAccessoryToEdit = (accId) => {
@@ -208,8 +217,10 @@ export default function SalesPage() {
         client_id: editClientId && editClientId !== 'none' ? editClientId : '',
         accessories: editAccessories,
         shipping_cost: editShipping,
+        category_id: editCategoryId,
       };
       await updateSale(editingSale.id, payload);
+      setCatalogVersion(v => v + 1);
       // Ricarica dal backend per ottenere total_cost ricalcolato
       const updated = await getSales();
       setSales(updated);
@@ -230,7 +241,8 @@ export default function SalesPage() {
     const matchesPaid = paidFilter === 'all' || 
       (paidFilter === 'paid' && s.paid) || 
       (paidFilter === 'unpaid' && !s.paid);
-    return matchesSearch && matchesMonth && matchesPaid;
+    const matchesCategory = categoryFilter === 'all' || (s.category_id || '') === (categoryFilter === 'none' ? '' : categoryFilter);
+    return matchesSearch && matchesMonth && matchesPaid && matchesCategory;
   }).sort((a, b) => {
     switch (sortBy) {
       case 'date_asc': return (a.date || '').localeCompare(b.date || '');
@@ -266,10 +278,17 @@ export default function SalesPage() {
           <h1 className="text-2xl sm:text-3xl font-heading font-bold tracking-tight">Registro Vendite</h1>
           <p className="text-muted-foreground mt-1">Storico vendite con tracciamento pagamenti</p>
         </div>
-        <Button onClick={handleExport} variant="outline" data-testid="export-sales-btn">
-          <Download className="w-4 h-4 mr-2" />
-          Esporta CSV
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button onClick={() => setMergeOpen(true)} variant="outline" data-testid="merge-products-btn">
+            <Merge className="w-4 h-4 mr-2" />
+            Unisci / Categorie
+          </Button>
+          <Button onClick={handleExport} variant="outline" data-testid="export-sales-btn">
+            <Download className="w-4 h-4 mr-2" />
+            Esporta CSV
+          </Button>
+        </div>
+        <MergeProductsDialog open={mergeOpen} onOpenChange={setMergeOpen} categories={categories} onDone={() => { loadSales(); setCatalogVersion(v => v + 1); }} />
       </div>
 
       {/* Stats Cards */}
@@ -337,6 +356,18 @@ export default function SalesPage() {
             ))}
           </SelectContent>
         </Select>
+        {categories.length > 0 && (
+          <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+            <SelectTrigger className="w-full sm:w-44" data-testid="category-filter">
+              <SelectValue placeholder="Categoria" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Tutte le categorie</SelectItem>
+              {categories.map(c => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+              <SelectItem value="none">Senza categoria</SelectItem>
+            </SelectContent>
+          </Select>
+        )}
         <Select value={paidFilter} onValueChange={setPaidFilter}>
           <SelectTrigger className="w-full sm:w-40" data-testid="paid-filter">
             <SelectValue placeholder="Stato" />
@@ -407,6 +438,7 @@ export default function SalesPage() {
                           <button type="button" onClick={() => setDetailsSale(sale)} className="text-muted-foreground hover:text-primary transition-colors" title="Dettagli" data-testid={`sale-info-${sale.id}`}>
                             <Info className="w-3.5 h-3.5" />
                           </button>
+                          <CategoryBadge name={sale.category_name} color={categories.find(c => c.id === sale.category_id)?.color || '#737373'} testId={`sale-category-${sale.id}`} />
                           {sale.batch_total > 1 && (
                             <Badge variant="outline" className="text-[10px]">
                               {sale.batch_index}/{sale.batch_total}
@@ -505,11 +537,18 @@ export default function SalesPage() {
           <div className="space-y-4 pt-2">
             <div className="space-y-2">
               <Label>Nome Prodotto</Label>
-              <Input
+              <ProductNameInput
                 value={editName}
-                onChange={(e) => setEditName(e.target.value)}
+                onChange={setEditName}
+                names={productNames}
+                onPickExisting={(m) => m.category_id && setEditCategoryId(m.category_id)}
+                className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 data-testid="edit-sale-name"
               />
+            </div>
+            <div className="space-y-2">
+              <Label>Categoria</Label>
+              <CategorySelect value={editCategoryId} onChange={setEditCategoryId} categories={categories} className="h-9 text-sm" testId="edit-sale-category" />
             </div>
             <div className="space-y-2">
               <Label>Prezzo di Vendita (€)</Label>

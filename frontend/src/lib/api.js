@@ -78,6 +78,12 @@ export const calculatePrint = (data) => api.post('/calculate', data).then(r => r
 // Dashboard
 export const getDashboardStats = () => api.get('/dashboard/stats').then(r => r.data);
 export const getAnalytics = (start, end) => api.get('/stats/analytics', { params: { ...(start && { start }), ...(end && { end }) } }).then(r => r.data);
+export const getProductCategories = () => api.get('/product-categories').then(r => r.data);
+export const createProductCategory = (data) => api.post('/product-categories', data).then(r => r.data);
+export const updateProductCategory = (id, data) => api.put(`/product-categories/${id}`, data).then(r => r.data);
+export const deleteProductCategory = (id) => api.delete(`/product-categories/${id}`).then(r => r.data);
+export const getProductNames = () => api.get('/sales/product-names').then(r => r.data);
+export const bulkRenameSales = (data) => api.post('/sales/bulk-rename', data).then(r => r.data);
 
 // Exports
 export const exportSalesCSV = () => `${API}/export/sales`;

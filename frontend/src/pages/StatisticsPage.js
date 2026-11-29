@@ -58,6 +58,7 @@ export default function StatisticsPage() {
               bars={[{ key: 'grams', label: 'Grammi', color: 3 }]} fmt={grams} />
             <Donut title="Consumo filamento per materiale" subtitle="Grammi usati nelle vendite" testId="chart-consumption-material" valueKey="grams" fmt={grams} data={data.consumption.by_material} />
             <Donut title="Consumo per colore" subtitle="I 15 colori più usati" testId="chart-consumption-color" valueKey="grams" fmt={grams} data={data.consumption.by_color} colorKey="color_hex" />
+            <Donut title="Vendite per categoria" subtitle="Incasso per categoria prodotto" testId="chart-by-category" valueKey="revenue" fmt={eur} data={data.by_category} colorKey="color_hex" />
             <Donut title="Vendite per tipo" subtitle="Stampa 3D, plotter, manuale" testId="chart-by-type" valueKey="revenue" fmt={eur} data={data.by_type} />
             <HBar title="Clienti migliori" subtitle="Top 10 per incasso" testId="chart-by-client" data={data.by_client}
               bars={[{ key: 'revenue', label: 'Incasso', color: 0 }, { key: 'profit', label: 'Utile', color: 2 }]} fmt={eur} />

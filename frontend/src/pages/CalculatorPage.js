@@ -20,6 +20,7 @@ import { AffiliateLinks } from '../components/AffiliateLinks';
 import { toast } from 'sonner';
 import { FilamentColorDot } from '../components/FilamentColorDot';
 import { filamentName } from '../lib/filamentVariants';
+import { useProductCatalog, ProductNameInput, CategorySelect } from '../components/ProductCatalog';
 import { DecimalInput } from '../components/DecimalInput';
 import { NumberSpinner } from '../components/NumberSpinner';
 import { downloadHtmlAsPdf } from '../lib/pdfExport';
@@ -60,6 +61,9 @@ export default function CalculatorPage() {
   const [useManualPrice, setUseManualPrice] = useState(false);
   const [clients, setClientsList] = useState([]);
   const [selectedClientId, setSelectedClientId] = useState('');
+  const [categoryId, setCategoryId] = useState('');
+  const [catalogVersion, setCatalogVersion] = useState(0);
+  const { names: productNames, categories } = useProductCatalog([catalogVersion]);
   const [quotePreview, setQuotePreview] = useState('');
   const [showQuotePreview, setShowQuotePreview] = useState(false);
   const [generatingQuote, setGeneratingQuote] = useState(false);
@@ -173,6 +177,7 @@ export default function CalculatorPage() {
             product_name: rp.product_name || '',
             quantity: rp.quantity || 1,
           }));
+          setCategoryId(rp.category_id || '');
           
           // Clean URL
           setSearchParams({});
@@ -341,6 +346,7 @@ export default function CalculatorPage() {
     
     setUseManualPrice(false);
     setResult(null);
+    setCategoryId(sale.category_id || '');
     
     toast.success(`Configurazione "${sale.product_name}" caricata`);
   };
@@ -431,10 +437,13 @@ export default function CalculatorPage() {
         source_module: '3d',
         cricut_project_id: selectedCricutIds[0] || null, // se piu' preventivi, tiene il primo per link
         total_cost_override: result.total_cost,
+        category_id: categoryId,
       });
       const count = res.count || 1;
       toast.success(count > 1 ? `${count} vendite registrate!` : 'Vendita registrata!');
       setFormData(prev => ({ ...prev, product_name: '' }));
+      setCategoryId('');
+      setCatalogVersion(v => v + 1);
       loadData();
     } catch (err) {
       toast.error('Errore nel salvataggio');
@@ -916,13 +925,19 @@ export default function CalculatorPage() {
             {/* Product Name + Client */}
             <div className="space-y-1">
               <Label className="text-xs">Nome Prodotto</Label>
-              <Input
+              <ProductNameInput
                 value={formData.product_name}
-                onChange={(e) => setFormData({...formData, product_name: e.target.value})}
+                onChange={(v) => setFormData(fd => ({ ...fd, product_name: v }))}
+                names={productNames}
+                onPickExisting={(m) => m.category_id && setCategoryId(m.category_id)}
                 placeholder="Es. Portachiavi logo"
-                className="h-8 text-xs"
+                className="flex h-8 w-full rounded-md border border-input bg-transparent px-3 py-1 text-xs shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 data-testid="calc-product-name"
               />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Categoria (opzionale)</Label>
+              <CategorySelect value={categoryId} onChange={setCategoryId} categories={categories} testId="calc-category-select" />
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Cliente (opzionale)</Label>

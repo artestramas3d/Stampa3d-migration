@@ -133,6 +133,20 @@ async def _clients(db, uid, sales):
     return sorted(({**r, "revenue": _r(r["revenue"]), "profit": _r(r["profit"])} for r in rows), key=lambda r: -r["revenue"])[:10]
 
 
+async def _categories(db, uid, sales):
+    names = {str(c["_id"]): c.get("name", "") async for c in db.product_categories.find({"user_id": uid})}
+    colors = {str(c["_id"]): c.get("color") async for c in db.product_categories.find({"user_id": uid})}
+    fields = {"revenue": lambda s: s.get("sale_price", 0), "profit": lambda s: s.get("net_profit", 0), "units": lambda s: 1}
+    rows = _group(sales, lambda s: names.get(s.get("category_id") or "", "Senza categoria"), fields)
+    by_name = {v: colors.get(k) for k, v in names.items()}
+    out = []
+    for r in rows:
+        out.append({**r, "revenue": _r(r["revenue"]), "profit": _r(r["profit"]),
+                    "margin": _r(r["profit"] / r["revenue"] * 100 if r["revenue"] else 0, 1),
+                    "color_hex": by_name.get(r["name"]) or "#737373"})
+    return sorted(out, key=lambda r: -r["revenue"])
+
+
 def _types(sales):
     fields = {"revenue": lambda s: s.get("sale_price", 0), "profit": lambda s: s.get("net_profit", 0), "units": lambda s: 1}
     rows = _group(sales, lambda s: TYPE_LABELS[_sale_type(s)], fields)
@@ -193,6 +207,7 @@ async def build_analytics(db, uid: str, start: Optional[str], end: Optional[str]
         "purchases": _purchase_groups(purchases),
         "consumption": await _consumption(db, uid, sales),
         "by_type": _types(sales),
+        "by_category": await _categories(db, uid, sales),
         "by_client": await _clients(db, uid, sales),
         "payments": _payments(sales, await _client_names(db, uid, sales)),
     }

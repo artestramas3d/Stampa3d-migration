@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '../co
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '../components/ui/dialog';
 import { Plus, Pencil, Trash2, Printer, Zap, Clock, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
+import { ProductCategoriesCard } from '../components/ProductCategoriesCard';
 
 const defaultPrinter = {
   printer_name: '',
@@ -471,6 +472,8 @@ export default function SettingsPage() {
           )}
         </CardContent>
       </Card>
+
+      <ProductCategoriesCard />
 
       {/* Info Card */}
       <Card className="border-border/40 bg-primary/5">
