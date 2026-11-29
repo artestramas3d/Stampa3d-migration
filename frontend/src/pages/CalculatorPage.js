@@ -44,6 +44,7 @@ const formatTime = (hours) => {
 
 export default function CalculatorPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const reprintHandled = useRef(false);
   const [filaments, setFilaments] = useState([]);
   const [printers, setPrinters] = useState([]);
   const [accessories, setAccessories] = useState([]);
@@ -141,7 +142,8 @@ export default function CalculatorPage() {
       
       // Handle reprint from Sales page
       const reprintParam = searchParams.get('reprint');
-      if (reprintParam) {
+      if (reprintParam && !reprintHandled.current) {
+        reprintHandled.current = true;
         try {
           const rp = JSON.parse(reprintParam);
           skipTimeEffect.current = true;
@@ -569,7 +571,7 @@ export default function CalculatorPage() {
                             {sale.material_type} • {sale.grams_used}g • {formatTime(sale.print_time_hours || 0)}
                           </p>
                           <p className="text-xs font-mono text-primary">
-                            €{sale.sale_price?.toFixed(2)} {sale.quantity > 1 && `(x${sale.quantity})`}
+                            €{sale.sale_price?.toFixed(2)} {sale.batch_total > 1 && `cad. (x${sale.batch_total})`}
                           </p>
                         </div>
                         <Copy className="w-4 h-4 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />

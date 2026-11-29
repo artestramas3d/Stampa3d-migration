@@ -207,6 +207,11 @@ App web calcolatore costi stampa 3D per maker. Traccia costi, materiali, vendite
 - Card "Pagate e da incassare" (importi, pezzi, % incassato, chi deve ancora pagare)
 - Fix: vendite Cricut/manuali non andavano piu' in errore 500 (printer opzionale), source_module salvato, costo Cricut incluso; vendite dal Calcolatore 3D salvano il costo totale reale (attrezzature, extra, scarti) via total_cost_override; ore Dashboard non piu' moltiplicate per lotto
 
+## 2026-06 — Dettagli vendita + fix Ristampa (DONE, tested iteration_16)
+- Vendite: clic su nome prodotto o icona (i) apre SaleDetailsDialog (stampa, costi per pezzo, filamenti con g/pz, accessori, Ristampa)
+- Fix Ristampa: navigava a /calculator (redirect perdeva i parametri) -> ora /print3d/calculator; ricarica anche quantita' lotto (batch_total)
+- Stampe Recenti: un lotto compare una sola volta; Ristampa nascosta per vendite plotter/manuali
+
 ## Backlog
 - P2: Stripe marketplace digitale; Telegram bot admin
 - P3: refactor server.py e AdminPanelPage.js; cookie banner sopra i dialog (z-index globale)

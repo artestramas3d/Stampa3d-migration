@@ -38,6 +38,7 @@ export function SaleDetailsDialog({ sale, onClose, accessoriesList, onReprint })
   if (!sale) return null;
 
   const batch = sale.batch_total || 1;
+  const is3d = !['cricut', 'manuale'].includes(sale.source_module);
   const printer = refs.printers.find(p => p.id === sale.printer_id);
   const margin = sale.sale_price ? (sale.net_profit / sale.sale_price) * 100 : 0;
   const knownCosts = (sale.filament_cost || 0) + (sale.electricity_cost || 0) + (sale.depreciation_cost || 0) + (sale.accessories_cost || 0) + (sale.shipping_cost || 0);
@@ -58,15 +59,17 @@ export function SaleDetailsDialog({ sale, onClose, accessoriesList, onReprint })
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div className={`grid grid-cols-1 gap-3 ${is3d ? 'sm:grid-cols-2' : ''}`}>
+          {is3d && (
           <Section icon={Printer} title="Stampa">
-            <Row label="Stampante" value={printer?.name || (sale.printer_id ? (refs.printers.length ? 'Stampante eliminata' : '…') : 'Nessuna')} testId="sale-details-printer" />
+            <Row label="Stampante" value={printer?.printer_name || printer?.name || (sale.printer_id ? (refs.printers.length ? 'Stampante eliminata' : '…') : 'Nessuna')} testId="sale-details-printer" />
             <Row label="Tempo stampa (lotto)" value={hm(sale.print_time_hours)} testId="sale-details-time" />
             {batch > 1 && <Row label="Tempo per pezzo" value={hm(sale.print_time_hours / batch)} />}
             <Row label="Design" value={hm(sale.design_hours)} />
             {sale.labor_hours > 0 && <Row label="Manodopera" value={hm(sale.labor_hours)} />}
             <Row label="Quantità lotto" value={`${batch} pz`} testId="sale-details-batch" />
           </Section>
+          )}
 
           <Section icon={Euro} title="Costi e ricavo (per pezzo)">
             <Row label="Filamento" value={eur(sale.filament_cost)} />
@@ -74,7 +77,7 @@ export function SaleDetailsDialog({ sale, onClose, accessoriesList, onReprint })
             <Row label="Ammortamento" value={eur(sale.depreciation_cost)} />
             {sale.accessories_cost > 0 && <Row label="Accessori" value={eur(sale.accessories_cost)} />}
             {sale.shipping_cost > 0 && <Row label="Spedizione" value={eur(sale.shipping_cost)} />}
-            {otherCosts > 0.005 && <Row label="Altro (design, attrezzature, extra)" value={eur(otherCosts)} />}
+            {otherCosts > 0.005 && <Row label={is3d ? 'Altro (design, attrezzature, extra)' : sale.source_module === 'cricut' ? 'Costo preventivo plotter' : 'Costo inserito'} value={eur(otherCosts)} />}
             <div className="border-t my-1" />
             <Row label="Costo totale" value={eur(sale.total_cost)} testId="sale-details-cost" strong />
             <Row label="Prezzo vendita" value={eur(sale.sale_price)} testId="sale-details-price" strong />
@@ -82,6 +85,7 @@ export function SaleDetailsDialog({ sale, onClose, accessoriesList, onReprint })
           </Section>
         </div>
 
+        {is3d && (
         <Section icon={Layers} title="Filamenti usati">
           {(sale.filaments || []).length ? (
             <ul className="space-y-1.5" data-testid="sale-details-filaments">
@@ -99,6 +103,7 @@ export function SaleDetailsDialog({ sale, onClose, accessoriesList, onReprint })
             </ul>
           ) : <p className="text-sm text-muted-foreground">{sale.material_type || 'Nessun filamento'}</p>}
         </Section>
+        )}
 
         {(sale.accessories || []).length > 0 && (
           <Section icon={Package} title="Accessori">
@@ -111,7 +116,7 @@ export function SaleDetailsDialog({ sale, onClose, accessoriesList, onReprint })
           </Section>
         )}
 
-        {sale.source_module !== 'cricut' && sale.source_module !== 'manuale' && (
+        {is3d && (
           <Button onClick={() => { onClose(); onReprint(sale); }} data-testid="sale-details-reprint-btn">
             <Printer className="w-4 h-4 mr-2" /> Ristampa
           </Button>

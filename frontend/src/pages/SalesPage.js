@@ -436,6 +436,7 @@ export default function SalesPage() {
                       </TableCell>
                       <TableCell className="text-right">
                         <div className="flex items-center justify-end gap-1">
+                          {!['cricut', 'manuale'].includes(sale.source_module) && (
                           <Button
                             size="icon"
                             variant="ghost"
@@ -446,6 +447,7 @@ export default function SalesPage() {
                           >
                             <Printer className="w-3.5 h-3.5" />
                           </Button>
+                          )}
                           <Button
                             size="icon"
                             variant="ghost"

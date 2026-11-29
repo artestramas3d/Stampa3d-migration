@@ -1,0 +1,33 @@
+{
+  "summary": "Frontend E2E test of the Vendite sale-details dialog and the Ristampa fix. Made a multi-color, multi-quantity sale through the calculator UI ('Registra Vendita': qty 3, PLA Rosa Sparkle 40g + PETG Galaxy Blue 25g, 3h30m, design 15m, 1 Gancetto accessory), which created 3 rows with batch_total=3. Clicking Ristampa from a table row and from inside the dialog both go straight to /print3d/calculator and load both filaments with batch grams (40/25), printer, 3h 30m, design 0h 15m, the accessory, the product name and quantity=3. The toast 'Ristampa \"TEST_Reprint Multi\" caricata' appears. Copying from Stampe Recenti also restores quantity 3. Reprinting the legacy sale (batch_total=null) gives qty 1, 50g, 2h. The dialog opens from both sale-name-{id} and sale-info-{id} and shows everything requested. Found and fixed one bug: the printer name always showed 'Stampante eliminata'. The Ristampa button is hidden in the dialog for a manuale sale.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "SaleDetailsDialog", "issue": "FIXED by testing agent: the dialog read printer?.name, but /api/printers returns 'printer_name', so every sale showed 'Stampante eliminata'. Now uses printer?.printer_name || printer?.name.", "selector": "[data-testid='sale-details-printer']", "priority": "HIGH"},
+      {"component": "SalesPage row actions", "issue": "The row Ristampa button (reprint-sale-{id}) still appears on manuale/cricut rows, but the dialog hides it for those sales. Inconsistent, and reprinting a manuale sale loads defaults into the 3D calculator.", "selector": "[data-testid^='reprint-sale-']", "priority": "LOW"},
+      {"component": "CalculatorPage reprint toast", "issue": "The 'Ristampa ... caricata' toast shows twice in dev. React.StrictMode runs loadData() twice and searchParams is still stale on the second run. Harmless in production. Could be guarded with a ref.", "selector": "[data-sonner-toast]", "priority": "LOW"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "SaleDetailsDialog (manuale sale)", "issues": ["The 'Stampa' section (Stampante: Nessuna, 0h 0m) and 'Filamenti usati: Nessun filamento' are shown for manuale sales. Consider hiding them. A manuale cost override is labelled 'Altro (design, attrezzature, extra)', which is misleading."]},
+      {"screen": "Calculator Stampe Recenti", "issues": ["A 3-piece batch appears as 3 identical entries with per-piece grams (21.67g) and a per-piece price, with no batch indicator. Consider de-duplicating by batch_id."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/inspect_refs.py", "/app/backend/tests/cleanup_reprint_test.py"],
+  "action_items": [
+    "Review the SaleDetailsDialog printer_name fix the testing agent made (one line)",
+    "Optional: hide the row Ristampa button for cricut/manuale sales, matching the dialog",
+    "Optional: de-duplicate batch rows in Stampe Recenti; hide the Stampa/Filamenti sections for manuale sales in the dialog"
+  ],
+  "critical_code_review_comments": [
+    "SaleDetailsDialog shows accessory qty from sale.accessories, which is the quantity for the whole batch. That is correct, but there is no 'per batch' label, while the costs section is per piece.",
+    "SalesPage.js (715 lines) and CalculatorPage.js (1116 lines) are over 700 lines; consider splitting them.",
+    "The 'Stampante eliminata' path was checked in code only. No printer was deleted, to keep user data intact."
+  ],
+  "updated_files": ["/app/frontend/src/components/SaleDetailsDialog.js"],
+  "success_rate": {"backend": "N/A (frontend only; GET /api/sales accessories_cost and /api/sales/recent batch_total checked)", "frontend": "100% of requested flows after the printer-name fix"},
+  "seed_data_creation": "Made TEST_Reprint Multi (3 rows) and TEST_Manuale (1 row), then deleted all 4 by id. Filaments Rosa Sparkle and Galaxy Blue were put back to 1000g remaining. Gancetto cromato stock was put back to 100.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Sales page route is /sales; calculator is /print3d/calculator. Printers use the 'printer_name' field. Sale filaments grams_used are batch totals; batch_total holds the quantity. Only 2 real sales exist (Portachiavi Logo is legacy with batch_total null, plus Test HM Product)."
+}

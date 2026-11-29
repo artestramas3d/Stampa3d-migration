@@ -1855,8 +1855,14 @@ async def update_sale(sale_id: str, request: UpdateSaleRequest, current_user: di
 # Get recent sales for copy feature
 @api_router.get("/sales/recent")
 async def get_recent_sales(current_user: dict = Depends(get_current_user), limit: int = 10):
-    result = []
-    async for doc in db.sales.find({"user_id": current_user["id"]}).sort("created_at", -1).limit(limit):
+    result, seen_batches = [], set()
+    async for doc in db.sales.find({"user_id": current_user["id"]}).sort("created_at", -1).limit(limit * 10):
+        if len(result) >= limit:
+            break
+        if doc.get("batch_id"):
+            if doc["batch_id"] in seen_batches:
+                continue
+            seen_batches.add(doc["batch_id"])
         result.append({
             "id": str(doc["_id"]),
             "date": doc.get("date", ""),
