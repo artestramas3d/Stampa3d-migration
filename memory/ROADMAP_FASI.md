@@ -1,8 +1,21 @@
 # Roadmap fasi (anticipate dall'utente, NON ancora avviate)
 
 Stato: Fase 1 (sicurezza) COMPLETATA e in produzione (vedi /app/SECURITY_REPORT.md).
-Ogni fase va avviata solo su richiesta esplicita dell'utente, una alla volta.
-Regole comuni: niente deploy automatici; ramo dedicato via "Save to GitHub"; nessuna modifica retroattiva ai dati storici; report .md finale.
+Ordine delle 7 fasi CONFERMATO dall'utente. Ogni fase va avviata solo su sua richiesta esplicita, una alla volta.
+
+## Regole generali (valide per tutte le fasi)
+1. Eseguire test automatici di regressione dopo ogni intervento significativo, senza attendere la Fase 5.
+2. Mantenere la compatibilità con i dati e gli utenti esistenti (nessuna modifica retroattiva ai dati storici).
+3. Evitare modifiche infrastrutturali non autorizzate.
+4. Aggiornare la documentazione tecnica e il changelog (/app/CHANGELOG.md) a ogni fase.
+5. Salvare ogni fase in un branch GitHub dedicato (l'utente usa "Save to GitHub"; non cambiare ramo nel contenitore).
+6. Partire sempre dall'ultima versione approvata della fase precedente.
+7. Non effettuare deployment automatici.
+8. Non iniziare la fase successiva senza approvazione esplicita dell'utente.
+9. Ogni fase sarà sottoposta a revisione indipendente del codice (ChatGPT): codice e report devono essere chiari e verificabili.
+10. Report .md finale per ogni fase.
+
+Fase corrente: FASE 1 — restano solo operazioni manuali dell'utente (vedi SECURITY_REPORT.md sez. 5).
 
 - FASE 2 — Motore di calcolo v2 (ramo calculation-engine-v2, CALCULATION_ENGINE_REPORT.md)
   Ricarico vs margine (default ricarico per utenti esistenti), tariffe manodopera/design personalizzabili (ora fisse 15/20 €/h),

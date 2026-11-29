@@ -1,0 +1,27 @@
+# Changelog — Artes&Tramas3D
+
+## [Fase 1 — Sicurezza] — novembre 2026 (ramo `security-hardening`)
+Dettagli completi in `SECURITY_REPORT.md`.
+
+### Aggiunto
+- Sessioni lato server revocabili (collezione `sessions`): accesso 15 min, refresh a rotazione 7 giorni (massimo 30), endpoint `POST /api/auth/refresh`, rinnovo automatico nel frontend.
+- Rate limiting su MongoDB (collezione `rate_limits`): 5 tentativi falliti → blocco 15 minuti su login, registrazione, recupero/reset password, cambio password.
+- Protezione CSRF tramite controllo Origin/Referer sulle richieste che modificano dati.
+- Policy password: 15–128 caratteri, frasi con spazi ammesse, blocco password comuni e compromesse (HIBP), indicatore di robustezza e mostra/nascondi.
+- Hash Argon2id con migrazione progressiva da bcrypt (`PASSWORD_REHASH_ON_LOGIN`).
+- Sanitizzazione HTML delle notizie (`nh3`); limiti e parser XML protetto per l'import `.3mf` (`defusedxml`).
+- Variabile `ENVIRONMENT`, header di sicurezza, gestore errori generico, `.env.example` per backend e frontend.
+- Test: `backend/tests/test_security_hardening.py`, `backend/tests/test_security_regression_iter18.py`.
+
+### Modificato
+- `JWT_SECRET` obbligatoria (minimo 32 caratteri); CORS da `CORS_ORIGINS` (solo https in produzione).
+- Token di recupero salvati come hash, monouso, scadenza 1 ora; nessun link sensibile nei log o in `email_logs`.
+- `import_data.py`: password admin da `ADMIN_SEED_PASSWORD`, non sovrascrive più un admin esistente.
+- Credenziali dei test lette da variabili d'ambiente.
+- PUT/DELETE su un filamento non proprio rispondono 404.
+
+### Rimosso
+- Promozione automatica di `testuser@example.com` ad amministratore all'avvio.
+
+### Operazioni manuali richieste
+- Ruotare la password dell'account admin e `JWT_SECRET`, aggiungere gli header in nginx e verificare `testuser` in produzione (vedi `SECURITY_REPORT.md`, sezione 5).
