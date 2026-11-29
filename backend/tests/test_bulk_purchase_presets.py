@@ -5,8 +5,8 @@ import pytest
 import requests
 
 BASE_URL = os.environ.get('REACT_APP_BACKEND_URL').rstrip('/')
-ADMIN = {"email": "testuser@example.com", "password": "password123"}
-OWNER = {"email": "artestramas3d@gmail.com", "password": "Federico.Sanna@1992"}
+ADMIN = {"email": os.environ["TEST_USER_EMAIL"], "password": os.environ["TEST_USER_PASSWORD"]}
+OWNER = {"email": os.environ["TEST_OWNER_EMAIL"], "password": os.environ["TEST_OWNER_PASSWORD"]}
 TAG = uuid.uuid4().hex[:6]
 BRAND = f"TEST_Brand_{TAG}"
 

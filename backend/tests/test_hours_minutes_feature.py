@@ -19,8 +19,8 @@ class TestHoursMinutesFeature:
         
         # Login
         response = self.session.post(f"{BASE_URL}/api/auth/login", json={
-            "email": "testuser@example.com",
-            "password": "password123"
+            "email": os.environ["TEST_USER_EMAIL"],
+            "password": os.environ["TEST_USER_PASSWORD"]
         })
         assert response.status_code == 200, f"Login failed: {response.text}"
         
@@ -152,8 +152,8 @@ class TestPaidUnpaidToggle:
         
         # Login
         response = self.session.post(f"{BASE_URL}/api/auth/login", json={
-            "email": "testuser@example.com",
-            "password": "password123"
+            "email": os.environ["TEST_USER_EMAIL"],
+            "password": os.environ["TEST_USER_PASSWORD"]
         })
         assert response.status_code == 200
         
@@ -250,8 +250,8 @@ class TestCalculatorEndpoint:
         self.session.headers.update({"Content-Type": "application/json"})
         
         response = self.session.post(f"{BASE_URL}/api/auth/login", json={
-            "email": "testuser@example.com",
-            "password": "password123"
+            "email": os.environ["TEST_USER_EMAIL"],
+            "password": os.environ["TEST_USER_PASSWORD"]
         })
         assert response.status_code == 200
         

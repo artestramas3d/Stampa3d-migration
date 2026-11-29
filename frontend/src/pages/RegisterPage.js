@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useLang } from '../context/LangContext';
 import { formatApiError } from '../lib/api';
+import { PasswordInput, passwordStrength, PASSWORD_MIN } from '../components/PasswordInput';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
@@ -20,6 +21,7 @@ export default function RegisterPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!passwordStrength(password).ok) { setError(`La password deve avere almeno ${PASSWORD_MIN} caratteri e non essere prevedibile`); return; }
     setError('');
     setLoading(true);
     try {
@@ -64,7 +66,7 @@ export default function RegisterPage() {
               </div>
               <div className="space-y-2">
                 <Label>{t('password')}</Label>
-                <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} data-testid="register-password" />
+                <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} required showStrength autoComplete="new-password" testId="register-password" />
               </div>
               <Button type="submit" className="w-full" disabled={loading} data-testid="register-submit">
                 {loading ? t('registering') : t('register')}

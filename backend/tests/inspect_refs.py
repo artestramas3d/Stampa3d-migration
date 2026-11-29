@@ -1,7 +1,7 @@
 import os, requests, json, sys
 BASE = "https://filament-profit.preview.emergentagent.com"
 s = requests.Session()
-r = s.post(f"{BASE}/api/auth/login", json={"email": "testuser@example.com", "password": "password123"})
+r = s.post(f"{BASE}/api/auth/login", json={"email": os.environ["TEST_USER_EMAIL"], "password": os.environ["TEST_USER_PASSWORD"]})
 print("login", r.status_code)
 fil = s.get(f"{BASE}/api/filaments").json()
 for f in fil:

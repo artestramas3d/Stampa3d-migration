@@ -24,8 +24,12 @@ import base64
 import asyncio
 import zipfile
 import json
-import xml.etree.ElementTree as ET
+import defusedxml.ElementTree as ET
 import smtplib
+from fastapi.responses import JSONResponse
+from security import (hash_password, verify_password, needs_rehash, validate_new_password, hash_token,
+                      client_ip, rl_check, rl_hit, rl_reset, ensure_rate_limit_indexes, sanitize_html,
+                      IS_PRODUCTION, ENVIRONMENT)
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 
@@ -42,9 +46,7 @@ def send_email(to_email: str, subject: str, body: str, link: str = ""):
     """Send email via SMTP. Falls back to logging if SMTP not configured."""
     if not SMTP_EMAIL or not SMTP_PASSWORD:
         logger.info("=== EMAIL SIMULATA (SMTP non configurato) ===")
-        logger.info(f"A: {to_email} | Oggetto: {subject}")
-        if link:
-            logger.info(f"Link: {link}")
+        logger.info(f"Oggetto: {subject} (link {'presente' if link else 'assente'}, non registrato nei log)")
         return
 
     try:
@@ -76,7 +78,7 @@ def send_html_email(to_email: str, subject: str, html_content: str):
     """Send email with custom HTML body via SMTP."""
     if not SMTP_EMAIL or not SMTP_PASSWORD:
         logger.info("=== EMAIL SIMULATA (SMTP non configurato) ===")
-        logger.info(f"A: {to_email} | Oggetto: {subject}")
+        logger.info(f"Oggetto: {subject}")
         return
     try:
         msg = MIMEMultipart("alternative")
@@ -174,13 +176,18 @@ client = AsyncIOMotorClient(mongo_url)
 db = client[os.environ['DB_NAME']]
 
 # JWT Configuration
-JWT_SECRET = os.environ.get("JWT_SECRET", secrets.token_hex(32))
+JWT_SECRET = os.environ.get("JWT_SECRET", "")
+if len(JWT_SECRET) < 32:
+    raise RuntimeError("JWT_SECRET mancante o troppo corta (minimo 32 caratteri): impostala nel file .env")
 JWT_ALGORITHM = "HS256"
+ACCESS_TTL = timedelta(minutes=15)
+SESSION_TTL = timedelta(days=7)
+SESSION_MAX_AGE = timedelta(days=30)
 
 # Cookie domain (opzionale). Se impostato a ".artestramas3d.it" i cookie di sessione
 # sono condivisi tra `calcolatore.artestramas3d.it` e `shop.artestramas3d.it`.
 COOKIE_DOMAIN = os.environ.get("COOKIE_DOMAIN") or None
-COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "false").lower() == "true"
+COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "true" if IS_PRODUCTION else "false").lower() == "true"
 
 def _cookie_kwargs():
     kw = {"httponly": True, "secure": COOKIE_SECURE, "samesite": "lax", "path": "/"}
@@ -188,30 +195,47 @@ def _cookie_kwargs():
         kw["domain"] = COOKIE_DOMAIN
     return kw
 
-app = FastAPI()
+app = FastAPI(docs_url=None if IS_PRODUCTION else "/docs", redoc_url=None, openapi_url=None if IS_PRODUCTION else "/openapi.json")
 api_router = APIRouter(prefix="/api")
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
-# Password Hashing
-def hash_password(password: str) -> str:
-    salt = bcrypt.gensalt()
-    hashed = bcrypt.hashpw(password.encode("utf-8"), salt)
-    return hashed.decode("utf-8")
-
-def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return bcrypt.checkpw(plain_password.encode("utf-8"), hashed_password.encode("utf-8"))
-
-# JWT Token Management
-def create_access_token(user_id: str, email: str) -> str:
-    payload = {"sub": user_id, "email": email, "exp": datetime.now(timezone.utc) + timedelta(minutes=60), "type": "access"}
+# Sessions: access token (15 min) + rotating refresh token (7 days sliding, 30 days max), revocable server-side
+def create_access_token(user_id: str, sid: str) -> str:
+    payload = {"sub": user_id, "sid": sid, "exp": datetime.now(timezone.utc) + ACCESS_TTL, "type": "access"}
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
 
-def create_refresh_token(user_id: str) -> str:
-    payload = {"sub": user_id, "exp": datetime.now(timezone.utc) + timedelta(days=7), "type": "refresh"}
+def create_refresh_token(user_id: str, sid: str, rt: str) -> str:
+    payload = {"sub": user_id, "sid": sid, "rt": rt, "exp": datetime.now(timezone.utc) + SESSION_TTL, "type": "refresh"}
     return jwt.encode(payload, JWT_SECRET, algorithm=JWT_ALGORITHM)
+
+def _set_auth_cookies(response: Response, user_id: str, sid: str, rt: str):
+    response.set_cookie(key="access_token", value=create_access_token(user_id, sid), max_age=int(ACCESS_TTL.total_seconds()), **_cookie_kwargs())
+    response.set_cookie(key="refresh_token", value=create_refresh_token(user_id, sid, rt), max_age=int(SESSION_TTL.total_seconds()), **_cookie_kwargs())
+
+async def start_session(response: Response, user_id: str, request: Request):
+    # Punto di estensione per un futuro secondo fattore (2FA/passkey): verificarlo prima di chiamare start_session
+    now = datetime.now(timezone.utc)
+    sid, rt = secrets.token_urlsafe(24), secrets.token_urlsafe(32)
+    await db.sessions.insert_one({
+        "sid": sid, "user_id": user_id, "refresh_hash": hash_token(rt), "revoked": False,
+        "created_at": now, "expires_at": now + SESSION_TTL, "max_expires_at": now + SESSION_MAX_AGE,
+        "ip": client_ip(request), "user_agent": request.headers.get("user-agent", "")[:200],
+    })
+    _set_auth_cookies(response, user_id, sid, rt)
+
+async def revoke_user_sessions(user_id: str, except_sid: str = None):
+    q = {"user_id": user_id, "revoked": False}
+    if except_sid:
+        q["sid"] = {"$ne": except_sid}
+    await db.sessions.update_many(q, {"$set": {"revoked": True, "revoked_at": datetime.now(timezone.utc)}})
+
+def _clear_auth_cookies(response: Response):
+    _dom = {"domain": COOKIE_DOMAIN} if COOKIE_DOMAIN else {}
+    response.delete_cookie("access_token", path="/", **_dom)
+    response.delete_cookie("refresh_token", path="/", **_dom)
 
 async def get_current_user(request: Request) -> dict:
     token = request.cookies.get("access_token")
@@ -223,12 +247,15 @@ async def get_current_user(request: Request) -> dict:
         raise HTTPException(status_code=401, detail="Non autenticato")
     try:
         payload = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
-        if payload.get("type") != "access":
+        if payload.get("type") != "access" or not payload.get("sid"):
             raise HTTPException(status_code=401, detail="Tipo token non valido")
+        session = await db.sessions.find_one({"sid": payload["sid"], "user_id": payload["sub"], "revoked": False})
+        if not session or session["expires_at"].replace(tzinfo=timezone.utc) < datetime.now(timezone.utc):
+            raise HTTPException(status_code=401, detail="Sessione scaduta")
         user = await db.users.find_one({"_id": ObjectId(payload["sub"])})
         if not user:
             raise HTTPException(status_code=401, detail="Utente non trovato")
-        return {"id": str(user["_id"]), "email": user["email"], "name": user.get("name", ""), "is_admin": user.get("is_admin", False), "is_shop_owner": user.get("is_shop_owner", False), "email_verified": user.get("email_verified", True)}
+        return {"sid": payload["sid"], "id": str(user["_id"]), "email": user["email"], "name": user.get("name", ""), "is_admin": user.get("is_admin", False), "is_shop_owner": user.get("is_shop_owner", False), "email_verified": user.get("email_verified", True)}
     except jwt.ExpiredSignatureError:
         raise HTTPException(status_code=401, detail="Token scaduto")
     except jwt.InvalidTokenError:
@@ -384,13 +411,21 @@ class PrintTemplateCreate(BaseModel):
 
 # Auth Endpoints
 @api_router.post("/auth/register")
-async def register(user: UserRegister, response: Response):
+async def register(user: UserRegister, response: Response, request: Request):
     email = user.email.lower().strip()
+    rl_key = f"register:{client_ip(request)}"
+    await rl_check(db, rl_key)
+    await rl_hit(db, rl_key)
+    if not re.fullmatch(r"[^@\s]{1,64}@[^@\s]{1,190}\.[a-z]{2,24}", email):
+        raise HTTPException(status_code=400, detail="Email non valida")
+    if len(user.name or "") > 100:
+        raise HTTPException(status_code=400, detail="Nome troppo lungo")
     existing = await db.users.find_one({"email": email})
     if existing:
         raise HTTPException(status_code=400, detail="Email già registrata")
+    await validate_new_password(user.password, email, user.name or "")
     hashed = hash_password(user.password)
-    verification_token = str(uuid.uuid4())
+    verification_token = secrets.token_urlsafe(32)
     result = await db.users.insert_one({
         "email": email,
         "password_hash": hashed,
@@ -415,47 +450,81 @@ async def register(user: UserRegister, response: Response):
     await db.email_logs.insert_one({
         "to": email,
         "subject": "Conferma email",
-        "link": verify_link,
+        "link": "[link riservato, non memorizzato]",
         "type": "verification",
         "created_at": datetime.now(timezone.utc).isoformat()
     })
     
-    access_token = create_access_token(user_id, email)
-    refresh_token = create_refresh_token(user_id)
-    response.set_cookie(key="access_token", value=access_token, max_age=3600, **_cookie_kwargs())
-    response.set_cookie(key="refresh_token", value=refresh_token, max_age=604800, **_cookie_kwargs())
+    await start_session(response, user_id, request)
     return {"id": user_id, "email": email, "name": user.name, "is_admin": False, "email_verified": False}
 
 @api_router.post("/auth/login")
-async def login(user: UserLogin, response: Response):
+async def login(user: UserLogin, response: Response, request: Request):
     email = user.email.lower().strip()
+    rl_key = f"login:{client_ip(request)}:{email}"
+    await rl_check(db, rl_key)
     db_user = await db.users.find_one({"email": email})
-    if not db_user or not verify_password(user.password, db_user["password_hash"]):
+    if not db_user or not verify_password(user.password[:256], db_user.get("password_hash", "")):
+        await rl_hit(db, rl_key)
         raise HTTPException(status_code=401, detail="Credenziali non valide")
+    await rl_reset(db, rl_key)
     user_id = str(db_user["_id"])
-    access_token = create_access_token(user_id, email)
-    refresh_token = create_refresh_token(user_id)
     # Riattiva l'account se disattivato per inattività (login = intento di riutilizzo)
     update_fields = {"last_login": datetime.now(timezone.utc).isoformat()}
     if db_user.get("is_active") is False:
         update_fields["is_active"] = True
         update_fields["deactivated_at"] = None
         update_fields["reactivated_at"] = datetime.now(timezone.utc).isoformat()
+    if needs_rehash(db_user.get("password_hash", "")):
+        update_fields["password_hash"] = hash_password(user.password)
     await db.users.update_one({"_id": db_user["_id"]}, {"$set": update_fields})
-    response.set_cookie(key="access_token", value=access_token, max_age=3600, **_cookie_kwargs())
-    response.set_cookie(key="refresh_token", value=refresh_token, max_age=604800, **_cookie_kwargs())
+    await start_session(response, user_id, request)
     return {"id": user_id, "email": email, "name": db_user.get("name", ""), "is_admin": db_user.get("is_admin", False), "is_shop_owner": db_user.get("is_shop_owner", False), "email_verified": db_user.get("email_verified", True)}
 
 @api_router.post("/auth/logout")
-async def logout(response: Response):
-    _dom = {"domain": COOKIE_DOMAIN} if COOKIE_DOMAIN else {}
-    response.delete_cookie("access_token", path="/", **_dom)
-    response.delete_cookie("refresh_token", path="/", **_dom)
+async def logout(request: Request, response: Response):
+    for name in ("access_token", "refresh_token"):
+        tok = request.cookies.get(name)
+        if not tok:
+            continue
+        try:
+            payload = jwt.decode(tok, JWT_SECRET, algorithms=[JWT_ALGORITHM], options={"verify_exp": False})
+            if payload.get("sid"):
+                await db.sessions.update_one({"sid": payload["sid"]}, {"$set": {"revoked": True, "revoked_at": datetime.now(timezone.utc)}})
+        except jwt.InvalidTokenError:
+            pass
+    _clear_auth_cookies(response)
     return {"message": "Disconnesso"}
+
+@api_router.post("/auth/refresh")
+async def refresh_session(request: Request, response: Response):
+    tok = request.cookies.get("refresh_token")
+    if not tok:
+        raise HTTPException(status_code=401, detail="Non autenticato")
+    try:
+        payload = jwt.decode(tok, JWT_SECRET, algorithms=[JWT_ALGORITHM])
+    except jwt.InvalidTokenError:
+        _clear_auth_cookies(response)
+        raise HTTPException(status_code=401, detail="Sessione scaduta")
+    if payload.get("type") != "refresh" or not payload.get("sid"):
+        raise HTTPException(status_code=401, detail="Sessione non valida")
+    now = datetime.now(timezone.utc)
+    session = await db.sessions.find_one({"sid": payload["sid"], "user_id": payload["sub"], "revoked": False})
+    if not session or session["max_expires_at"].replace(tzinfo=timezone.utc) < now:
+        raise HTTPException(status_code=401, detail="Sessione scaduta")
+    if session["refresh_hash"] != hash_token(payload.get("rt", "")):
+        # Refresh token gia' usato: possibile furto, revoca la sessione
+        await db.sessions.update_one({"_id": session["_id"]}, {"$set": {"revoked": True, "revoked_at": now, "revoked_reason": "refresh_reuse"}})
+        raise HTTPException(status_code=401, detail="Sessione revocata")
+    rt = secrets.token_urlsafe(32)
+    new_exp = min(now + SESSION_TTL, session["max_expires_at"].replace(tzinfo=timezone.utc))
+    await db.sessions.update_one({"_id": session["_id"]}, {"$set": {"refresh_hash": hash_token(rt), "expires_at": new_exp, "last_refresh_at": now}})
+    _set_auth_cookies(response, payload["sub"], payload["sid"], rt)
+    return {"message": "Sessione rinnovata"}
 
 @api_router.get("/auth/me")
 async def get_me(current_user: dict = Depends(get_current_user)):
-    return current_user
+    return {k: v for k, v in current_user.items() if k != "sid"}
 
 # Filaments CRUD
 @api_router.get("/filaments")
@@ -518,12 +587,20 @@ async def update_filament(filament_id: str, filament: FilamentUpdate, current_us
             weight = update_data.get("spool_weight_g", existing.get("spool_weight_g", 1))
             price = update_data.get("spool_price", existing.get("spool_price", 0))
             update_data["cost_per_gram"] = price / weight if weight > 0 else 0
-    await db.filaments.update_one({"_id": ObjectId(filament_id), "user_id": current_user["id"]}, {"$set": update_data})
+    if not ObjectId.is_valid(filament_id):
+        raise HTTPException(status_code=404, detail="Filamento non trovato")
+    res = await db.filaments.update_one({"_id": ObjectId(filament_id), "user_id": current_user["id"]}, {"$set": update_data})
+    if res.matched_count == 0:
+        raise HTTPException(status_code=404, detail="Filamento non trovato")
     return {"message": "Filamento aggiornato"}
 
 @api_router.delete("/filaments/{filament_id}")
 async def delete_filament(filament_id: str, current_user: dict = Depends(get_current_user)):
-    await db.filaments.delete_one({"_id": ObjectId(filament_id), "user_id": current_user["id"]})
+    if not ObjectId.is_valid(filament_id):
+        raise HTTPException(status_code=404, detail="Filamento non trovato")
+    res = await db.filaments.delete_one({"_id": ObjectId(filament_id), "user_id": current_user["id"]})
+    if res.deleted_count == 0:
+        raise HTTPException(status_code=404, detail="Filamento non trovato")
     return {"message": "Filamento eliminato"}
 
 # Filament Presets (per user) + Bulk purchase
@@ -2316,12 +2393,16 @@ async def update_profile(profile: ProfileUpdate, current_user: dict = Depends(ge
 @api_router.post("/auth/change-password")
 async def change_password(req: ChangePasswordRequest, current_user: dict = Depends(get_current_user)):
     user = await db.users.find_one({"_id": ObjectId(current_user["id"])})
-    if not user or not verify_password(req.current_password, user["password_hash"]):
+    rl_key = f"change-pw:{current_user['id']}"
+    await rl_check(db, rl_key)
+    if not user or not verify_password(req.current_password[:256], user["password_hash"]):
+        await rl_hit(db, rl_key)
         raise HTTPException(status_code=400, detail="Password attuale non corretta")
-    if len(req.new_password) < 6:
-        raise HTTPException(status_code=400, detail="La nuova password deve avere almeno 6 caratteri")
+    await validate_new_password(req.new_password, user["email"], user.get("name", ""))
     hashed = hash_password(req.new_password)
-    await db.users.update_one({"_id": ObjectId(current_user["id"])}, {"$set": {"password_hash": hashed}})
+    await db.users.update_one({"_id": ObjectId(current_user["id"])}, {"$set": {"password_hash": hashed, "password_changed_at": datetime.now(timezone.utc).isoformat()}})
+    await rl_reset(db, rl_key)
+    await revoke_user_sessions(current_user["id"], except_sid=current_user.get("sid"))
     return {"message": "Password cambiata con successo"}
 
 # Banner Models
@@ -2430,13 +2511,16 @@ async def verify_email(token: str):
 
 @api_router.post("/auth/resend-verification")
 async def resend_verification(current_user: dict = Depends(get_current_user)):
+    rl_key = f"resend-verify:{current_user['id']}"
+    await rl_check(db, rl_key)
+    await rl_hit(db, rl_key)
     user = await db.users.find_one({"_id": ObjectId(current_user["id"])})
     if not user:
         raise HTTPException(status_code=404, detail="Utente non trovato")
     if user.get("email_verified"):
         return {"message": "Email già verificata"}
     
-    verification_token = str(uuid.uuid4())
+    verification_token = secrets.token_urlsafe(32)
     await db.users.update_one(
         {"_id": user["_id"]},
         {"$set": {"verification_token": verification_token}}
@@ -2451,7 +2535,7 @@ async def resend_verification(current_user: dict = Depends(get_current_user)):
     await db.email_logs.insert_one({
         "to": user["email"],
         "subject": "Conferma email (reinvio)",
-        "link": verify_link,
+        "link": "[link riservato, non memorizzato]",
         "type": "verification",
         "created_at": datetime.now(timezone.utc).isoformat()
     })
@@ -2466,18 +2550,22 @@ class ResetPasswordRequest(BaseModel):
     new_password: str
 
 @api_router.post("/auth/forgot-password")
-async def forgot_password(req: ForgotPasswordRequest):
+async def forgot_password(req: ForgotPasswordRequest, request: Request):
     email = req.email.lower().strip()
+    rl_key = f"forgot:{client_ip(request)}"
+    await rl_check(db, rl_key)
+    await rl_hit(db, rl_key)
     user = await db.users.find_one({"email": email})
     # Always return success to prevent email enumeration
     if not user:
         return {"message": "Se l'email è registrata, riceverai un link per reimpostare la password"}
     
-    reset_token = str(uuid.uuid4())
+    reset_token = secrets.token_urlsafe(32)
+    await db.password_resets.update_many({"user_id": str(user["_id"]), "used": False}, {"$set": {"used": True, "superseded": True}})
     await db.password_resets.insert_one({
         "user_id": str(user["_id"]),
         "email": email,
-        "token": reset_token,
+        "token_hash": hash_token(reset_token),
         "expires_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
         "used": False,
         "created_at": datetime.now(timezone.utc).isoformat()
@@ -2493,31 +2581,33 @@ async def forgot_password(req: ForgotPasswordRequest):
     await db.email_logs.insert_one({
         "to": email,
         "subject": "Recupero password",
-        "link": reset_link,
+        "link": "[link riservato, non memorizzato]",
         "type": "password_reset",
         "created_at": datetime.now(timezone.utc).isoformat()
     })
     return {"message": "Se l'email è registrata, riceverai un link per reimpostare la password"}
 
 @api_router.post("/auth/reset-password")
-async def reset_password(req: ResetPasswordRequest):
-    reset = await db.password_resets.find_one({"token": req.token, "used": False})
-    if not reset:
+async def reset_password(req: ResetPasswordRequest, request: Request):
+    rl_key = f"reset:{client_ip(request)}"
+    await rl_check(db, rl_key)
+    reset = await db.password_resets.find_one({"token_hash": hash_token(req.token or ""), "used": False})
+    if not reset or datetime.now(timezone.utc) > datetime.fromisoformat(reset["expires_at"]):
+        await rl_hit(db, rl_key)
         raise HTTPException(status_code=400, detail="Token non valido o scaduto")
-    
-    expires = datetime.fromisoformat(reset["expires_at"])
-    if datetime.now(timezone.utc) > expires:
-        raise HTTPException(status_code=400, detail="Token scaduto")
-    
-    hashed = hash_password(req.new_password)
+    user = await db.users.find_one({"_id": ObjectId(reset["user_id"])})
+    if not user:
+        raise HTTPException(status_code=400, detail="Token non valido o scaduto")
+    await validate_new_password(req.new_password, user["email"], user.get("name", ""))
+    claimed = await db.password_resets.find_one_and_update({"_id": reset["_id"], "used": False}, {"$set": {"used": True, "used_at": datetime.now(timezone.utc).isoformat()}})
+    if not claimed:
+        raise HTTPException(status_code=400, detail="Token non valido o scaduto")
     await db.users.update_one(
-        {"_id": ObjectId(reset["user_id"])},
-        {"$set": {"password_hash": hashed}}
+        {"_id": user["_id"]},
+        {"$set": {"password_hash": hash_password(req.new_password), "password_changed_at": datetime.now(timezone.utc).isoformat()}}
     )
-    await db.password_resets.update_one(
-        {"_id": reset["_id"]},
-        {"$set": {"used": True}}
-    )
+    await revoke_user_sessions(reset["user_id"])
+    await rl_reset(db, rl_key)
     return {"message": "Password reimpostata con successo"}
 
 # ========== ADMIN PANEL ENDPOINTS ==========
@@ -3251,7 +3341,7 @@ def _serialize_news(doc, include_content=True):
         "updated_at": doc.get("updated_at", ""),
     }
     if include_content:
-        out["content_html"] = doc.get("content_html", "")
+        out["content_html"] = sanitize_html(doc.get("content_html", ""))
     return out
 
 async def _news_require_editor(current_user: dict = Depends(get_current_user)):
@@ -3274,6 +3364,7 @@ async def create_news(n: NewsCreate, current_user: dict = Depends(_news_require_
         slug = f"{base_slug}-{counter}"
     now = datetime.now(timezone.utc).isoformat()
     doc = n.model_dump()
+    doc["content_html"] = sanitize_html(doc.get("content_html", ""))
     doc["slug"] = slug
     doc["author_id"] = current_user["id"]
     doc["author_name"] = current_user.get("name", "")
@@ -3287,6 +3378,8 @@ async def create_news(n: NewsCreate, current_user: dict = Depends(_news_require_
 @api_router.put("/admin/news/{nid}")
 async def update_news(nid: str, n: NewsUpdate, current_user: dict = Depends(_news_require_editor)):
     upd = {k: v for k, v in n.model_dump().items() if v is not None}
+    if "content_html" in upd:
+        upd["content_html"] = sanitize_html(upd["content_html"])
     if "title" in upd and not upd.get("slug"):
         upd["slug"] = _slugify(upd["title"])
     upd["updated_at"] = datetime.now(timezone.utc).isoformat()
@@ -3570,6 +3663,29 @@ def _parse_time_string(time_str):
     if s: secs += int(s.group(1))
     return secs
 
+MAX_3MF_UPLOAD = 50 * 1024 * 1024
+MAX_3MF_MEMBERS = 3000
+MAX_3MF_TOTAL = 2 * 1024 * 1024 * 1024
+MAX_3MF_MEMBER_READ = 32 * 1024 * 1024
+MAX_3MF_RATIO = 200
+
+def _check_3mf_archive(zf):
+    infos = zf.infolist()
+    if len(infos) > MAX_3MF_MEMBERS:
+        raise HTTPException(status_code=400, detail="Archivio .3mf non valido: troppi file")
+    if sum(i.file_size for i in infos) > MAX_3MF_TOTAL:
+        raise HTTPException(status_code=400, detail="Archivio .3mf non valido: contenuto decompresso troppo grande")
+    for i in infos:
+        if i.file_size > 10 * 1024 * 1024 and i.compress_size and i.file_size / i.compress_size > MAX_3MF_RATIO:
+            raise HTTPException(status_code=400, detail="Archivio .3mf non valido: compressione anomala")
+
+def _zip_read(zf, name, limit=MAX_3MF_MEMBER_READ):
+    with zf.open(name) as fh:
+        data = fh.read(limit + 1)
+    if len(data) > limit and not name.endswith('.gcode'):
+        raise ValueError("member too large")
+    return data[:limit]
+
 def _parse_3mf_zip(zf):
     """Multi-slicer 3MF parser: Bambu Studio, OrcaSlicer, Creality Print, PrusaSlicer, Cura"""
     result = {"plates": [], "total_time_seconds": 0, "total_filament_grams": 0}
@@ -3582,7 +3698,7 @@ def _parse_3mf_zip(zf):
         if name.startswith('Metadata/plate_') and name.endswith('.json'):
             has_plate_json = True
             try:
-                plate_data = json.loads(zf.read(name).decode('utf-8'))
+                plate_data = json.loads(_zip_read(zf, name).decode('utf-8'))
                 plate_info = {"plate": name, "print_time_seconds": 0, "filament_grams": 0, "filament_details": []}
 
                 raw_time = plate_data.get("prediction", plate_data.get("print_time", 0))
@@ -3636,11 +3752,10 @@ def _parse_3mf_zip(zf):
     for name in file_list:
         if 'slice_info' in name.lower():
             try:
-                content = zf.read(name).decode('utf-8', errors='ignore')
+                content = _zip_read(zf, name).decode('utf-8', errors='ignore')
                 
                 # Try XML parsing first (Bambu Studio v2.x format)
                 try:
-                    import xml.etree.ElementTree as ET
                     root = ET.fromstring(content)
                     for plate_elem in root.iter('plate'):
                         time_secs = 0
@@ -3721,8 +3836,7 @@ def _parse_3mf_zip(zf):
     for name in file_list:
         if 'printticket' in name.lower() or name == '3D/PrintTicket.xml':
             try:
-                import xml.etree.ElementTree as ET
-                xml_content = zf.read(name).decode('utf-8', errors='ignore')
+                xml_content = _zip_read(zf, name).decode('utf-8', errors='ignore')
                 root = ET.fromstring(xml_content)
                 # Search recursively for filament and time data
                 for elem in root.iter():
@@ -3753,8 +3867,7 @@ def _parse_3mf_zip(zf):
     for name in file_list:
         if name.endswith('.model') or (name.endswith('.xml') and '3d' in name.lower()):
             try:
-                import xml.etree.ElementTree as ET
-                xml_content = zf.read(name).decode('utf-8', errors='ignore')
+                xml_content = _zip_read(zf, name).decode('utf-8', errors='ignore')
                 root = ET.fromstring(xml_content)
                 for elem in root.iter():
                     tag = elem.tag.split('}')[-1] if '}' in elem.tag else elem.tag
@@ -3790,7 +3903,7 @@ def _parse_3mf_zip(zf):
     for name in file_list:
         if name.endswith('.gcode'):
             try:
-                gcode = zf.read(name).decode('utf-8', errors='ignore')[:50000]
+                gcode = _zip_read(zf, name, 200000).decode('utf-8', errors='ignore')[:50000]
                 time_secs = 0
                 weight_g = 0.0
 
@@ -3880,12 +3993,13 @@ async def import_3mf(file: UploadFile = File(...), current_user: dict = Depends(
     if not file.filename.endswith('.3mf'):
         raise HTTPException(status_code=400, detail="Il file deve essere in formato .3mf")
 
-    content = await file.read()
-    if len(content) > 50 * 1024 * 1024:
+    content = await file.read(MAX_3MF_UPLOAD + 1)
+    if len(content) > MAX_3MF_UPLOAD:
         raise HTTPException(status_code=400, detail="File troppo grande (max 50MB)")
 
     try:
         with zipfile.ZipFile(io.BytesIO(content), 'r') as zf:
+            _check_3mf_archive(zf)
             result = _parse_3mf_zip(zf)
 
         result["total_time_hours"] = round(result["total_time_seconds"] / 3600, 2)
@@ -3914,8 +4028,8 @@ async def import_3mf(file: UploadFile = File(...), current_user: dict = Depends(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Errore parsing .3mf: {e}")
-        raise HTTPException(status_code=500, detail=f"Errore nell'analisi del file: {str(e)}")
+        logger.error(f"Errore parsing .3mf: {type(e).__name__}")
+        raise HTTPException(status_code=400, detail="Impossibile analizzare il file .3mf: file non valido o non supportato")
 
 # Admin - Stats
 @api_router.get("/admin/stats")
@@ -4817,21 +4931,51 @@ async def admin_cleanup_logs(current_user: dict = Depends(require_admin)):
 # Include router
 app.include_router(api_router)
 
-# CORS
+# CORS: origini da CORS_ORIGINS (separate da virgola). In produzione solo https.
+_DEFAULT_ORIGINS = "https://calcolatore.artestramas3d.it,https://listino.artestramas3d.it,https://shop.artestramas3d.it,https://artestramas3d.it,https://www.artestramas3d.it"
+ALLOWED_ORIGINS = [o.strip().rstrip("/") for o in os.environ.get("CORS_ORIGINS", _DEFAULT_ORIGINS).split(",") if o.strip() and o.strip() != "*"]
+if IS_PRODUCTION:
+    ALLOWED_ORIGINS = [o for o in ALLOWED_ORIGINS if o.startswith("https://")]
+_FRONTEND_ORIGIN = FRONTEND_URL.rstrip("/").split("/", 3)[:3]
+if len(_FRONTEND_ORIGIN) == 3 and "/".join(_FRONTEND_ORIGIN) not in ALLOWED_ORIGINS:
+    ALLOWED_ORIGINS.append("/".join(_FRONTEND_ORIGIN))
+
+_UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+_CSRF_EXEMPT = set()
+
+@app.middleware("http")
+async def security_middleware(request: Request, call_next):
+    # CSRF: richieste che modificano dati con cookie di sessione devono provenire da un'origine consentita
+    if request.method in _UNSAFE_METHODS and request.url.path not in _CSRF_EXEMPT and (
+            request.cookies.get("access_token") or request.cookies.get("refresh_token")):
+        origin = request.headers.get("origin")
+        if not origin:
+            ref = request.headers.get("referer", "")
+            origin = "/".join(ref.split("/", 3)[:3]) if ref else ""
+        own = f"{request.headers.get('x-forwarded-proto', request.url.scheme)}://{request.headers.get('host', '')}"
+        if origin and origin.rstrip("/") not in ALLOWED_ORIGINS and origin.rstrip("/") != own:
+            return JSONResponse(status_code=403, content={"detail": "Origine della richiesta non consentita"})
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    if request.url.path.startswith("/api/"):
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Cache-Control", "no-store")
+    if IS_PRODUCTION:
+        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+    return response
+
+@app.exception_handler(Exception)
+async def unhandled_exception_handler(request: Request, exc: Exception):
+    logger.error(f"Errore non gestito su {request.method} {request.url.path}: {type(exc).__name__}")
+    return JSONResponse(status_code=500, content={"detail": "Errore interno del server"})
+
 app.add_middleware(
     CORSMiddleware,
     allow_credentials=True,
-    allow_origins=[
-        "https://filament-profit.preview.emergentagent.com",
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "http://calcolatore.artestramas3d.it",
-        "https://calcolatore.artestramas3d.it",
-        "http://listino.artestramas3d.it",
-        "https://listino.artestramas3d.it",
-    ],
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=ALLOWED_ORIGINS,
+    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "X-Requested-With"],
 )
 
 async def newsletter_scheduler():
@@ -5004,8 +5148,11 @@ async def startup():
         )
     except Exception:
         pass
-    # Make testuser admin + verified
-    await db.users.update_one({"email": "testuser@example.com"}, {"$set": {"is_admin": True, "email_verified": True}})
+    await ensure_rate_limit_indexes(db)
+    await db.sessions.create_index("sid", unique=True)
+    await db.sessions.create_index("user_id")
+    await db.sessions.create_index("max_expires_at", expireAfterSeconds=0)
+    await db.password_resets.create_index("token_hash")
     # Migrazione: Cricut projects - machine_hours -> machine_minutes
     try:
         async for d in db.cricut_projects.find({"machine_hours": {"$exists": True}, "machine_minutes": {"$exists": False}}):

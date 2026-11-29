@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { useLang } from '../context/LangContext';
 import { resetPassword, formatApiError } from '../lib/api';
+import { PasswordInput, passwordStrength, PASSWORD_MIN } from '../components/PasswordInput';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
@@ -21,7 +22,7 @@ export default function ResetPasswordPage() {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (password !== confirm) { setError(t('passwords_no_match')); return; }
-    if (password.length < 6) { setError(t('password_min')); return; }
+    if (!passwordStrength(password).ok) { setError(`La password deve avere almeno ${PASSWORD_MIN} caratteri e non essere prevedibile`); return; }
     setError('');
     setLoading(true);
     try {
@@ -74,11 +75,11 @@ export default function ResetPasswordPage() {
                 )}
                 <div className="space-y-2">
                   <Label>{t('new_password')}</Label>
-                  <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={6} data-testid="reset-password-input" />
+                  <PasswordInput value={password} onChange={(e) => setPassword(e.target.value)} required showStrength autoComplete="new-password" testId="reset-password-input" />
                 </div>
                 <div className="space-y-2">
                   <Label>{t('confirm_password')}</Label>
-                  <Input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required data-testid="reset-password-confirm" />
+                  <PasswordInput value={confirm} onChange={(e) => setConfirm(e.target.value)} required autoComplete="new-password" testId="reset-password-confirm" />
                 </div>
                 <Button type="submit" className="w-full" disabled={loading} data-testid="reset-submit">
                   {loading ? t('reset_saving') : t('reset_submit')}

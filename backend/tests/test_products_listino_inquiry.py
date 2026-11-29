@@ -10,8 +10,8 @@ import base64
 BASE_URL = os.environ.get("REACT_APP_BACKEND_URL", "https://filament-profit.preview.emergentagent.com").rstrip("/")
 API = f"{BASE_URL}/api"
 
-TEST_EMAIL = "testuser@example.com"
-TEST_PASSWORD = "password123"
+TEST_EMAIL = os.environ["TEST_USER_EMAIL"]
+TEST_PASSWORD = os.environ["TEST_USER_PASSWORD"]
 
 # tiny valid 1x1 PNG base64
 TINY_PNG_B64 = "data:image/png;base64," + base64.b64encode(

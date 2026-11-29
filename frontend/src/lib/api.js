@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { attachRefreshInterceptor } from './authRefresh';
 
 // Path API relativo al dominio corrente. Funziona su:
 // - calcolatore.artestramas3d.it (app principale)
@@ -12,6 +13,7 @@ const api = axios.create({
   baseURL: API,
   withCredentials: true,
 });
+attachRefreshInterceptor(api);
 
 // Format API error detail
 export function formatApiError(error) {

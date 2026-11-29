@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
+import '../lib/authRefresh';
 
 // Path relativo: funziona su qualsiasi dominio (calcolatore.*, shop.*, listino.*)
 // via nginx `location /api/` che proxa al backend, senza problemi CORS cross-subdomain.

@@ -15,8 +15,8 @@ if not BASE_URL:
                 BASE_URL = line.split("=", 1)[1].strip().rstrip("/")
                 break
 
-EMAIL = "testuser@example.com"
-PASSWORD = "password123"
+EMAIL = os.environ["TEST_USER_EMAIL"]
+PASSWORD = os.environ["TEST_USER_PASSWORD"]
 
 
 @pytest.fixture(scope="module")

@@ -1,16 +1,21 @@
 import asyncio
 from motor.motor_asyncio import AsyncIOMotorClient
-import bcrypt
+import os
+import sys
+from argon2 import PasswordHasher
 
 async def import_data():
-    client = AsyncIOMotorClient("mongodb://mongo:27017")
-    db = client["filament_profit"]
+    client = AsyncIOMotorClient(os.environ["MONGO_URL"])
+    db = client[os.environ["DB_NAME"]]
     
     # 1. Create admin user
-    hashed = bcrypt.hashpw("Ollastra@92".encode(), bcrypt.gensalt()).decode()
+    seed_pw = os.environ.get("ADMIN_SEED_PASSWORD")
+    if not seed_pw or len(seed_pw) < 15:
+        sys.exit("Imposta ADMIN_SEED_PASSWORD (min 15 caratteri) per creare l'admin")
+    hashed = PasswordHasher().hash(seed_pw)
     user_result = await db.users.update_one(
         {"email": "artestramas3d@gmail.com"},
-        {"$set": {
+        {"$setOnInsert": {
             "email": "artestramas3d@gmail.com",
             "password_hash": hashed,
             "name": "Admin",
@@ -19,6 +24,8 @@ async def import_data():
         }},
         upsert=True
     )
+    if user_result.upserted_id is None:
+        print("Admin gia' esistente: password e ruoli NON modificati")
     user = await db.users.find_one({"email": "artestramas3d@gmail.com"})
     user_id = str(user["_id"])
     print(f"Admin creato: {user_id}")
@@ -113,7 +120,7 @@ async def import_data():
 
     print("\n=== IMPORTAZIONE COMPLETATA ===")
     print(f"Email: artestramas3d@gmail.com")
-    print(f"Password: Ollastra@92")
+    print("Password: quella impostata in ADMIN_SEED_PASSWORD")
     print(f"Ruolo: Admin")
     
     client.close()

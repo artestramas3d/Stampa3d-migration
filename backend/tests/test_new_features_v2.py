@@ -19,8 +19,8 @@ import base64
 BASE_URL = os.environ.get('REACT_APP_BACKEND_URL', '').rstrip('/')
 
 # Test credentials
-ADMIN_EMAIL = "testuser@example.com"
-ADMIN_PASSWORD = "password123"
+ADMIN_EMAIL = os.environ["TEST_USER_EMAIL"]
+ADMIN_PASSWORD = os.environ["TEST_USER_PASSWORD"]
 
 
 @pytest.fixture(scope="module")

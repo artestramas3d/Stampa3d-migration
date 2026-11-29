@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useLang } from '../context/LangContext';
 import { updateProfile, changePassword, resendVerification, formatApiError } from '../lib/api';
+import { PasswordInput, passwordStrength, PASSWORD_MIN } from '../components/PasswordInput';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
@@ -46,7 +47,7 @@ export default function ProfilePage() {
   const handlePasswordChange = async (e) => {
     e.preventDefault();
     if (newPw !== confirmPw) { toast.error(t('passwords_no_match')); return; }
-    if (newPw.length < 6) { toast.error(t('password_min')); return; }
+    if (!passwordStrength(newPw).ok) { toast.error(`La password deve avere almeno ${PASSWORD_MIN} caratteri e non essere prevedibile`); return; }
     setSavingPw(true);
     try {
       await changePassword({ current_password: currentPw, new_password: newPw });
@@ -156,15 +157,15 @@ export default function ProfilePage() {
           <form onSubmit={handlePasswordChange} className="space-y-3">
             <div className="space-y-1">
               <Label className="text-xs">{t('current_password')}</Label>
-              <Input type="password" value={currentPw} onChange={(e) => setCurrentPw(e.target.value)} required className="h-9" data-testid="current-pw-input" />
+              <PasswordInput value={currentPw} onChange={(e) => setCurrentPw(e.target.value)} required autoComplete="current-password" testId="current-pw-input" />
             </div>
             <div className="space-y-1">
               <Label className="text-xs">{t('new_password')}</Label>
-              <Input type="password" value={newPw} onChange={(e) => setNewPw(e.target.value)} required minLength={6} className="h-9" data-testid="new-pw-input" />
+              <PasswordInput value={newPw} onChange={(e) => setNewPw(e.target.value)} required showStrength autoComplete="new-password" testId="new-pw-input" />
             </div>
             <div className="space-y-1">
               <Label className="text-xs">{t('confirm_password')}</Label>
-              <Input type="password" value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} required className="h-9" data-testid="confirm-pw-input" />
+              <PasswordInput value={confirmPw} onChange={(e) => setConfirmPw(e.target.value)} required autoComplete="new-password" testId="confirm-pw-input" />
             </div>
             <Button type="submit" disabled={savingPw} size="sm" data-testid="change-pw-btn">
               {savingPw ? t('saving') : t('change_password')}

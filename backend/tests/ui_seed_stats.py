@@ -4,7 +4,7 @@ import os, sys, json, datetime, requests
 B = os.environ["REACT_APP_BACKEND_URL"].rstrip("/")
 IDS = "/tmp/ui_seed_ids.json"
 s = requests.Session()
-assert s.post(f"{B}/api/auth/login", json={"email": "testuser@example.com", "password": "password123"}).status_code == 200
+assert s.post(f"{B}/api/auth/login", json={"email": os.environ["TEST_USER_EMAIL"], "password": os.environ["TEST_USER_PASSWORD"]}).status_code == 200
 
 
 def post(p, b):

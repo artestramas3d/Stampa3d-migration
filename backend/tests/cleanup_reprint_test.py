@@ -1,7 +1,8 @@
+import os
 import requests
 BASE = "https://filament-profit.preview.emergentagent.com"
 s = requests.Session()
-s.post(f"{BASE}/api/auth/login", json={"email": "testuser@example.com", "password": "password123"})
+s.post(f"{BASE}/api/auth/login", json={"email": os.environ["TEST_USER_EMAIL"], "password": os.environ["TEST_USER_PASSWORD"]})
 for sid in ["6b0bffff9eecad94c7d95b52", "6b0bffff9eecad94c7d95b53", "6b0bffff9eecad94c7d95b54", "6b0c00619eecad94c7d95b61"]:
     print("del", sid, s.delete(f"{BASE}/api/sales/{sid}").status_code)
 fils = {f["id"]: f for f in s.get(f"{BASE}/api/filaments").json()}
