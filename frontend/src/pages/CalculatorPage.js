@@ -611,15 +611,15 @@ export default function CalculatorPage() {
                     <div key={index} className="flex items-center gap-1.5 p-1.5 rounded-sm bg-muted/30 border border-border/40">
                       <FilamentColorDot color={filamentData?.color_hex || '#FFF'} color2={filamentData?.color_hex2} finish={filamentData?.finish} size="w-5 h-5" />
                       <Select value={f.filament_id} onValueChange={(v) => updateFilament(index, 'filament_id', v)}>
-                        <SelectTrigger className="flex-1 h-7 text-xs" data-testid={`filament-select-${index}`} title={filamentData ? `${filamentName(filamentData)} ${filamentData.color}${filamentData.brand ? ` - ${filamentData.brand}` : ''}` : ''}>
+                        <SelectTrigger className="flex-1 min-w-0 h-7 text-xs [&>span]:min-w-0 [&>span]:truncate" data-testid={`filament-select-${index}`} title={filamentData ? `${filamentName(filamentData)} ${filamentData.color}${filamentData.brand ? ` - ${filamentData.brand}` : ''}` : ''}>
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
                           {filaments.map(fil => (
                             <SelectItem key={fil.id} value={fil.id}>
-                              <div className="flex items-center gap-1.5">
-                                <FilamentColorDot color={fil.color_hex} color2={fil.color_hex2} finish={fil.finish} size="w-3 h-3" />
-                                <span>{filamentName(fil)} {fil.color}{fil.brand ? ` - ${fil.brand}` : ''}</span>
+                              <div className="flex items-center gap-1.5 min-w-0">
+                                <FilamentColorDot color={fil.color_hex} color2={fil.color_hex2} finish={fil.finish} size="w-3 h-3" className="shrink-0" />
+                                <span className="truncate">{filamentName(fil)} {fil.color}{fil.brand ? ` - ${fil.brand}` : ''}</span>
                               </div>
                             </SelectItem>
                           ))}
@@ -628,7 +628,7 @@ export default function CalculatorPage() {
                       <DecimalInput
                         value={f.grams_used}
                         onChange={(num) => updateFilament(index, 'grams_used', num)}
-                        className="w-16 h-7 font-mono text-xs"
+                        className="w-16 shrink-0 h-7 font-mono text-xs"
                         data-testid={`grams-input-${index}`}
                       />
                       <span className="text-[10px] text-muted-foreground">g</span>
@@ -959,7 +959,7 @@ export default function CalculatorPage() {
                   {result.filaments_details?.map((f, i) => (
                     <div key={i} className="flex items-center gap-2 text-xs">
                       <FilamentColorDot color={f.color_hex} color2={f.color_hex2} finish={f.finish} size="w-3 h-3" />
-                      <span className="flex-1">{filamentName(f)} {f.color}{f.brand ? ` - ${f.brand}` : ''}</span>
+                      <span className="flex-1 min-w-0 truncate" title={`${filamentName(f)} ${f.color}${f.brand ? ` - ${f.brand}` : ''}`}>{filamentName(f)} {f.color}{f.brand ? ` - ${f.brand}` : ''}</span>
                       <span className="font-mono text-muted-foreground">{f.grams_used}g</span>
                       <span className="font-mono">€{f.total.toFixed(2)}</span>
                     </div>
