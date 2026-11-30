@@ -1,6 +1,7 @@
 # Changelog — Artes&Tramas3D
 
 ## [Correzione] — novembre 2026
+- Build Docker del backend: rimosso `emergentintegrations` da `requirements.txt` (pacchetto non pubblico e non usato dal codice, finito per errore nel `pip freeze` della Fase 1). Verificato che tutte le dipendenze si installano da PyPI con Python 3.11.
 - Statistiche: pagina nera con dati reali. Il backend (`analytics.py`) ora tollera vendite e acquisti storici con campi vuoti o non numerici (prezzo, costi, quantità lotto, nome prodotto, filamenti); il frontend completa i campi mancanti e mostra un messaggio di errore al posto della pagina vuota.
 
 ## [Fase 1 — Sicurezza] — novembre 2026 (ramo `security-hardening`)

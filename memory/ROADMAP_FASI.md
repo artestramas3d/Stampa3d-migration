@@ -37,3 +37,7 @@ Fase corrente: FASE 1 — restano solo operazioni manuali dell'utente (vedi SECU
 - FASE 7 — Predisposizione SaaS Free/Pro (ramo saas-freemium, SAAS_READINESS_REPORT.md)
   piani + feature flags lato backend (tutto abilitato agli utenti esistenti), admin piani, Stripe SOLO test, pricing configurabile,
   analytics aggregati, adempimenti fiscali/privacy. Nessuna monetizzazione senza autorizzazione.
+
+## Nota tecnica (deploy VPS)
+- Dopo ogni `pip freeze > requirements.txt` RIMUOVERE `emergentintegrations` (non e' su PyPI, rompe la build Docker su VPS) e verificare con
+  `pip install --dry-run --ignore-installed --index-url https://pypi.org/simple -r backend/requirements.txt`.
