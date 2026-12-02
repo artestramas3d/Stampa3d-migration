@@ -5,6 +5,8 @@ import { eur, grams } from './ChartCard';
 const KPIS = [
   { key: 'revenue', label: 'Fatturato', fmt: eur },
   { key: 'profit', label: 'Utile netto', fmt: eur },
+  { key: 'paid_revenue', label: 'Incassato', fmt: eur },
+  { key: 'unpaid_revenue', label: 'Da incassare', fmt: eur, inverse: true },
   { key: 'cost', label: 'Costi produzione', fmt: eur, inverse: true },
   { key: 'margin', label: 'Margine medio', fmt: (v) => `${(v || 0).toFixed(1)}%` },
   { key: 'units', label: 'Pezzi venduti', fmt: (v) => v },
@@ -29,7 +31,7 @@ function Delta({ cur, prev, inverse, isPct }) {
 
 export function KpiGrid({ summary, previous }) {
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3" data-testid="stats-kpis">
+    <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3" data-testid="stats-kpis">
       {KPIS.map((k, i) => (
         <Card key={k.key} className="stat-card animate-fadeIn" style={{ animationDelay: `${i * 40}ms` }} data-testid={`kpi-${k.key}`}>
           <CardContent className="p-4">
