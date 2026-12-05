@@ -37,6 +37,7 @@ import DemoCalculatorPage from "./pages/DemoCalculatorPage";
 import CricutPage from "./pages/CricutPage";
 import CricutCalculatorPage from "./pages/CricutCalculatorPage";
 import Print3DLayout from "./components/Print3DLayout";
+import WarehouseLayout from "./components/WarehouseLayout";
 import NewsListPage from "./pages/NewsListPage";
 import NewsDetailPage from "./pages/NewsDetailPage";
 import { CookieBanner } from "./components/CookieBanner";
@@ -145,6 +146,11 @@ function AppRoutes() {
       <Route path="/accessories" element={<Navigate to="/print3d/accessories" replace />} />
       <Route path="/calculator" element={<Navigate to="/print3d/calculator" replace />} />
       <Route path="/quotes" element={<Navigate to="/print3d/quotes" replace />} />
+      <Route path="/warehouse" element={<ProtectedRoute><WarehouseLayout /></ProtectedRoute>}>
+        <Route index element={<Navigate to="/warehouse/filaments" replace />} />
+        <Route path="filaments" element={<FilamentsPage />} />
+        <Route path="accessories" element={<AccessoriesPage />} />
+      </Route>
       <Route path="/sales" element={<ProtectedRoute><SalesPage /></ProtectedRoute>} />
       <Route path="/cricut" element={<ProtectedRoute><CricutPage /></ProtectedRoute>} />
       <Route path="/cricut/calculator" element={<ProtectedRoute><CricutCalculatorPage /></ProtectedRoute>} />
