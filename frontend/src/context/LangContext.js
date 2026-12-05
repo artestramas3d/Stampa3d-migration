@@ -5,6 +5,7 @@ const translations = {
     // Nav
     dashboard: 'Dashboard',
     filaments: 'Filamenti',
+    warehouse: 'Magazzino',
     accessories: 'Accessori',
     calculator: 'Calcolatore',
     sales: 'Vendite',
@@ -155,6 +156,7 @@ const translations = {
   en: {
     dashboard: 'Dashboard',
     filaments: 'Filaments',
+    warehouse: 'Inventory',
     accessories: 'Accessories',
     calculator: 'Calculator',
     sales: 'Sales',
@@ -294,6 +296,7 @@ const translations = {
   es: {
     dashboard: 'Panel',
     filaments: 'Filamentos',
+    warehouse: 'Inventario',
     accessories: 'Accesorios',
     calculator: 'Calculadora',
     sales: 'Ventas',
@@ -431,6 +434,7 @@ const translations = {
     preview: 'Vista Previa de Banners Activos',
   },
   fr: {
+    warehouse: 'Stock',
     dashboard: 'Tableau de bord',
     filaments: 'Filaments',
     accessories: 'Accessoires',
