@@ -1,5 +1,8 @@
 # Changelog — Artes&Tramas3D
 
+## [Prova UI] — dicembre 2026
+- Aggiunta voce Magazzino nel menu desktop e mobile, con accesso protetto ai tab Filamenti e Accessori esistenti. I percorsi precedenti restano invariati; nessuna modifica al backend o ai dati.
+
 ## [Correzione] — novembre 2026
 - Statistiche: aggiunti i riquadri "Incassato" e "Da incassare" in alto (con confronto col periodo precedente), oltre alla scheda dettagliata già presente.
 - Build Docker del backend: rimosso `emergentintegrations` da `requirements.txt` (pacchetto non pubblico e non usato dal codice, finito per errore nel `pip freeze` della Fase 1). Verificato che tutte le dipendenze si installano da PyPI con Python 3.11.
