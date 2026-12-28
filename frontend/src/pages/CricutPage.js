@@ -40,7 +40,7 @@ export default function CricutPage() {
           </div>
           <div>
             <h1 className="text-2xl font-heading font-bold">Lavorazioni Cricut</h1>
-            <p className="text-xs text-muted-foreground">Preventivi, materiali, macchine e consumabili per plotter da taglio</p>
+            <p className="text-xs text-muted-foreground">Preventivi, macchine e consumabili per plotter da taglio (i materiali sono in Magazzino)</p>
           </div>
         </div>
         <Button onClick={() => navigate('/cricut/calculator')} data-testid="cricut-new-project"><Plus className="w-4 h-4 mr-1" />Nuovo preventivo</Button>
@@ -48,17 +48,21 @@ export default function CricutPage() {
 
       <div className="flex flex-wrap gap-2 border-b border-border/50 pb-2">
         <TabBtn active={tab === 'projects'} onClick={() => setTab('projects')} icon={FileText} label="Preventivi" testid="cricut-tab-projects" />
-        <TabBtn active={tab === 'materials'} onClick={() => setTab('materials')} icon={Layers} label="Materiali" testid="cricut-tab-materials" />
         <TabBtn active={tab === 'machines'} onClick={() => setTab('machines')} icon={Cpu} label="Macchine" testid="cricut-tab-machines" />
         <TabBtn active={tab === 'consumables'} onClick={() => setTab('consumables')} icon={PackageIcon} label="Consumabili" testid="cricut-tab-consumables" />
       </div>
 
       {tab === 'projects' && <ProjectsTab />}
-      {tab === 'materials' && <MaterialsTab meta={meta} />}
       {tab === 'machines' && <MachinesTab />}
       {tab === 'consumables' && <ConsumablesTab meta={meta} />}
     </div>
   );
+}
+
+export function CricutMaterialsPage() {
+  const [meta, setMeta] = useState({ units: [], material_categories: [], consumable_types: [] });
+  useEffect(() => { getCricutMeta().then(setMeta).catch(() => {}); }, []);
+  return <MaterialsTab meta={meta} />;
 }
 
 function TabBtn({ active, onClick, icon: Icon, label, testid }) {

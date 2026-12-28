@@ -12,6 +12,7 @@ import { Newspaper, Plus, Pencil, Trash2, Eye, Star, Image as ImageIcon, Upload 
 import { toast } from 'sonner';
 import { getAdminNews, createNews, updateNews, deleteNews } from '../lib/api';
 import { NewsContentEditor } from '../components/NewsContentEditor';
+import { NewsSeoPanel, slugify } from '../components/NewsSeoPanel';
 import { compressImageBase64 } from '../lib/imageCompress';
 
 const CATS = ['Novità', 'Guide', 'Offerte', 'Eventi', 'Aggiornamenti'];
@@ -19,6 +20,8 @@ const CATS = ['Novità', 'Guide', 'Offerte', 'Eventi', 'Aggiornamenti'];
 const emptyNews = {
   title: '', slug: '', category: 'Novità', excerpt: '',
   content_html: '', cover_image: '', is_published: false, is_featured: false,
+  cover_image_title: '', cover_image_alt: '', cover_image_caption: '',
+  meta_title: '', meta_description: '', focus_keyword: '', canonical_url: '', schema_type: 'auto',
 };
 
 export default function AdminNewsTab() {
@@ -28,6 +31,7 @@ export default function AdminNewsTab() {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyNews);
   const [uploading, setUploading] = useState(false);
+  const [slugTouched, setSlugTouched] = useState(false);
 
   const load = async () => {
     setLoading(true);
@@ -37,17 +41,22 @@ export default function AdminNewsTab() {
   };
   useEffect(() => { load(); }, []);
 
-  const openNew = () => { setEditing(null); setForm(emptyNews); setDialogOpen(true); };
-  const openEdit = (n) => { setEditing(n); setForm({ ...emptyNews, ...n }); setDialogOpen(true); };
+  const openNew = () => { setEditing(null); setSlugTouched(false); setForm(emptyNews); setDialogOpen(true); };
+  const openEdit = (n) => { setEditing(n); setSlugTouched(true); setForm({ ...emptyNews, ...n, _origSlug: n.slug }); setDialogOpen(true); };
+  const setTitle = (v) => setForm(f => ({ ...f, title: v, ...(slugTouched ? {} : { slug: slugify(v) }) }));
 
   const save = async () => {
     if (!form.title.trim()) return toast.error('Titolo obbligatorio');
     try {
-      if (editing) await updateNews(editing.id, form);
-      else await createNews(form);
+      const { _origSlug, ...payload } = form;
+      if (editing) await updateNews(editing.id, payload);
+      else await createNews(payload);
       toast.success(editing ? 'Notizia aggiornata' : 'Notizia creata');
       setDialogOpen(false); load();
-    } catch { toast.error('Errore salvataggio'); }
+    } catch (err) {
+      const d = err.response?.data?.detail;
+      toast.error(typeof d === 'string' ? d : 'Errore salvataggio');
+    }
   };
 
   const remove = async (id) => {
@@ -125,7 +134,7 @@ export default function AdminNewsTab() {
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="sm:col-span-2 space-y-1">
               <Label className="text-xs">Titolo *</Label>
-              <Input value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} data-testid="news-title" />
+              <Input value={form.title} onChange={e => setTitle(e.target.value)} data-testid="news-title" />
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Categoria</Label>
@@ -150,10 +159,27 @@ export default function AdminNewsTab() {
                   {form.cover_image && <Button size="sm" variant="ghost" className="ml-2 text-destructive" onClick={() => setForm({ ...form, cover_image: '' })}>Rimuovi</Button>}
                 </div>
               </div>
+              <div className="grid sm:grid-cols-2 gap-2 pt-2" data-testid="news-cover-seo">
+                <div className="space-y-1">
+                  <Label className="text-[11px]">Testo alternativo (ALT) — descrivi cosa mostra l'immagine</Label>
+                  <Input value={form.cover_image_alt} onChange={e => setForm(f => ({ ...f, cover_image_alt: e.target.value }))} placeholder="es. Bobine di PLA colorate su una stampante 3D" data-testid="news-cover-alt" />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-[11px]">Titolo immagine</Label>
+                  <Input value={form.cover_image_title} onChange={e => setForm(f => ({ ...f, cover_image_title: e.target.value }))} placeholder={form.title} data-testid="news-cover-title" />
+                </div>
+                <div className="sm:col-span-2 space-y-1">
+                  <Label className="text-[11px]">Didascalia (facoltativa, mostrata sotto l'immagine)</Label>
+                  <Input value={form.cover_image_caption} onChange={e => setForm(f => ({ ...f, cover_image_caption: e.target.value }))} data-testid="news-cover-caption" />
+                </div>
+              </div>
             </div>
             <div className="sm:col-span-3 space-y-1">
               <Label className="text-xs">Contenuto</Label>
               <NewsContentEditor value={form.content_html} onChange={v => setForm(f => ({ ...f, content_html: v }))} />
+            </div>
+            <div className="sm:col-span-3">
+              <NewsSeoPanel form={form} setForm={setForm} onSlugTouched={() => setSlugTouched(true)} />
             </div>
             <div className="sm:col-span-3 flex items-center gap-6 pt-2">
               <label className="flex items-center gap-2 text-sm cursor-pointer">

@@ -9,7 +9,7 @@ import { Button } from './ui/button';
 import { Sheet, SheetContent, SheetTrigger } from './ui/sheet';
 import { 
   LayoutDashboard, BarChart3, Cylinder, Calculator, ShoppingCart, Receipt, Settings,
-  Menu, Sun, Moon, LogOut, Package, Megaphone, ShieldCheck, User, AlertTriangle, Mail, Bug, ShoppingBag, BookOpen, Users, FileText, Scissors, Printer, Newspaper
+  Menu, Sun, Moon, LogOut, Package, Megaphone, ShieldCheck, User, AlertTriangle, Mail, Bug, ShoppingBag, BookOpen, Users, FileText, Scissors, Printer, Newspaper, Warehouse
 } from 'lucide-react';
 import { toast } from 'sonner';
 
@@ -46,6 +46,7 @@ function Sidebar({ onNavigate, banners, siteSettings }) {
     { path: '/print3d', label: 'Calcolatore costi Stampa 3D', icon: Printer, match: '/print3d' },
     { path: '/cricut', label: 'Calcolatore costi Plotter da taglio', icon: Scissors, match: '/cricut' },
     { path: '/sales', label: t('sales'), icon: Receipt },
+    { path: '/warehouse', label: 'Magazzino', icon: Warehouse, match: '/warehouse' },
     { path: '/purchases', label: t('purchases'), icon: ShoppingCart },
     { path: '/clients', label: 'Clienti', icon: Users },
     { path: '/news', label: 'Notizie', icon: Newspaper, match: '/news' },

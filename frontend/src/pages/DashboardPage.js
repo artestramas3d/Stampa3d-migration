@@ -119,7 +119,7 @@ export default function DashboardPage() {
                         </li>
                       ))}
                     </ul>
-                    <Link to="/filaments">
+                    <Link to="/warehouse/filaments">
                       <Button variant="link" size="sm" className="p-0 h-auto text-red-400 hover:text-red-300">
                         Vai ai Filamenti →
                       </Button>
@@ -139,7 +139,7 @@ export default function DashboardPage() {
                         </li>
                       ))}
                     </ul>
-                    <Link to="/accessories">
+                    <Link to="/warehouse/accessories">
                       <Button variant="link" size="sm" className="p-0 h-auto text-red-400 hover:text-red-300">
                         Vai agli Accessori →
                       </Button>

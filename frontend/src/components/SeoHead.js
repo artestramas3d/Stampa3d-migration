@@ -21,6 +21,8 @@ export function SeoHead({
   siteName = 'Artes&Tramas 3D',
   jsonLd = null,
   noindex = false,
+  imageAlt = '',
+  article = null,
 }) {
   // Canonical: rimuove query string per evitare duplicati indicizzati da Google
   let canonical = url;
@@ -42,6 +44,11 @@ export function SeoHead({
       <meta property="og:title" content={title} />
       {cleanDesc && <meta property="og:description" content={cleanDesc} />}
       {image && <meta property="og:image" content={image} />}
+      {image && imageAlt && <meta property="og:image:alt" content={imageAlt} />}
+      {article?.published_time && <meta property="article:published_time" content={article.published_time} />}
+      {article?.modified_time && <meta property="article:modified_time" content={article.modified_time} />}
+      {article?.author && <meta property="article:author" content={article.author} />}
+      {article?.section && <meta property="article:section" content={article.section} />}
       {canonical && <meta property="og:url" content={canonical} />}
       <meta property="og:site_name" content={siteName} />
       <meta property="og:locale" content="it_IT" />
@@ -51,6 +58,7 @@ export function SeoHead({
       <meta name="twitter:title" content={title} />
       {cleanDesc && <meta name="twitter:description" content={cleanDesc} />}
       {image && <meta name="twitter:image" content={image} />}
+      {image && imageAlt && <meta name="twitter:image:alt" content={imageAlt} />}
 
       {/* JSON-LD structured data (Product/Organization) */}
       {jsonLd && (

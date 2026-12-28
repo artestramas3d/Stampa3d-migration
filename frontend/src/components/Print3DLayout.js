@@ -1,5 +1,5 @@
 import { Link, useLocation, Outlet } from 'react-router-dom';
-import { Printer, Calculator as CalcIcon, Cylinder, Package, FileText } from 'lucide-react';
+import { Printer, Calculator as CalcIcon, FileText } from 'lucide-react';
 
 /**
  * Layout condiviso per la sezione "Calcolatore costi Stampa 3D".
@@ -10,8 +10,6 @@ export default function Print3DLayout() {
   const tabs = [
     { path: '/print3d/quotes', label: 'Preventivi', icon: FileText },
     { path: '/print3d/calculator', label: 'Calcolatore', icon: CalcIcon },
-    { path: '/print3d/filaments', label: 'Filamenti', icon: Cylinder },
-    { path: '/print3d/accessories', label: 'Accessori', icon: Package },
   ];
 
   return (
@@ -22,7 +20,7 @@ export default function Print3DLayout() {
         </div>
         <div>
           <h1 className="text-2xl font-heading font-bold">Calcolatore costi Stampa 3D</h1>
-          <p className="text-xs text-muted-foreground">Preventivi, calcolatore, filamenti e accessori per stampa 3D</p>
+          <p className="text-xs text-muted-foreground">Preventivi e calcolatore per stampa 3D (filamenti e accessori sono in Magazzino)</p>
         </div>
       </div>
 

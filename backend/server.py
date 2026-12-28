@@ -26,7 +26,9 @@ import zipfile
 import json
 import defusedxml.ElementTree as ET
 import smtplib
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse, HTMLResponse
+import news_seo
+import httpx
 from security import (hash_password, verify_password, verify_dummy, needs_rehash, validate_new_password, hash_token,
                       client_ip, rl_check, rl_hit, rl_reset, ensure_rate_limit_indexes, sanitize_html,
                       IS_PRODUCTION, ENVIRONMENT)
@@ -3312,39 +3314,36 @@ async def sitemap_xml(request: Request):
         lastmod = (p.get("updated_at") or p.get("created_at") or "")[:10] or now
         urls_map[f"{shop_url}/shop/prodotto/{slug}"] = (lastmod, "weekly", "0.7")
 
-    # --- NEWS: pubblicate (visibili su shop + calc) ---
-    news_count = 0
-    async for n in db.news.find({"is_published": True}):
-        s = n.get("slug", "")
-        if not s:
-            continue
-        lastmod = (n.get("updated_at") or n.get("created_at") or "")[:10] or now
-        # Notizie visibili su entrambi i domini; sitemap le mette solo sullo shop se richiesto da shop
-        urls_map[f"{shop_url}/news/{s}"] = (lastmod, "monthly", "0.6")
-        news_count += 1
-    if news_count > 0:
-        urls_map[f"{shop_url}/news"] = (now, "weekly", "0.7")
+    # Le notizie hanno come dominio ufficiale il calcolatore (lo shop fa redirect 301)
+    news_count = await db.news.count_documents({"is_published": True})
+    news_images = {}
 
     # --- CALCOLATORE: home + guida (solo se richiesta non è dal dominio shop) ---
     if not is_shop_only:
         urls_map[f"{calc_url}/"] = (now, "weekly", "0.9")
         urls_map[f"{calc_url}/guide"] = (now, "monthly", "0.7")
-        # News anche su dominio calcolatore
-        async for n in db.news.find({"is_published": True}):
-            s = n.get("slug", "")
-            if not s:
+        news_dates = []
+        async for n in db.news.find({"is_published": True}).sort("updated_at", -1):
+            if not n.get("slug"):
                 continue
+            seo = news_seo.build_seo(n, calc_url)
             lastmod = (n.get("updated_at") or n.get("created_at") or "")[:10] or now
-            urls_map[f"{calc_url}/news/{s}"] = (lastmod, "monthly", "0.6")
+            news_dates.append(lastmod)
+            urls_map[seo["canonical"]] = (lastmod, "monthly", "0.7")
+            if seo["image"]:
+                news_images[seo["canonical"]] = (seo["image"], seo["image_alt"])
         if news_count > 0:
-            urls_map[f"{calc_url}/news"] = (now, "weekly", "0.7")
+            urls_map[f"{calc_url}/news"] = (max(news_dates or [now]), "weekly", "0.8")
 
     # Rendering XML (ogni tag su riga separata per leggibilità)
     lines = ['<?xml version="1.0" encoding="UTF-8"?>',
-             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">']
+             '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">']
+    from xml.sax.saxutils import escape as _xesc
     for loc, (lastmod, changefreq, priority) in urls_map.items():
         lines.append("  <url>")
-        lines.append(f"    <loc>{loc}</loc>")
+        lines.append(f"    <loc>{_xesc(loc)}</loc>")
+        if loc in news_images:
+            lines.append(f"    <image:image><image:loc>{_xesc(news_images[loc][0])}</image:loc><image:title>{_xesc(news_images[loc][1])}</image:title></image:image>")
         lines.append(f"    <lastmod>{lastmod}</lastmod>")
         lines.append(f"    <changefreq>{changefreq}</changefreq>")
         lines.append(f"    <priority>{priority}</priority>")
@@ -3393,6 +3392,11 @@ async def robots_txt(request: Request):
             "Disallow: /cricut\n"
             "Disallow: /filaments\n"
             "Disallow: /accessories\n"
+            "Disallow: /warehouse\n"
+            "Disallow: /print3d\n"
+            "Disallow: /statistics\n"
+            "Allow: /api/public/news-cover/\n"
+            "Allow: /news\n"
             "Disallow: /sales\n"
             "Disallow: /purchases\n"
             "Disallow: /settings\n"
@@ -3422,6 +3426,14 @@ class NewsCreate(BaseModel):
     cover_image: str = ""   # base64 o URL
     is_published: bool = False
     is_featured: bool = False
+    cover_image_title: str = ""
+    cover_image_alt: str = ""
+    cover_image_caption: str = ""
+    meta_title: str = ""
+    meta_description: str = ""
+    focus_keyword: str = ""
+    canonical_url: str = ""
+    schema_type: str = "auto"
 
 class NewsUpdate(BaseModel):
     title: Optional[str] = None
@@ -3432,6 +3444,14 @@ class NewsUpdate(BaseModel):
     cover_image: Optional[str] = None
     is_published: Optional[bool] = None
     is_featured: Optional[bool] = None
+    cover_image_title: Optional[str] = None
+    cover_image_alt: Optional[str] = None
+    cover_image_caption: Optional[str] = None
+    meta_title: Optional[str] = None
+    meta_description: Optional[str] = None
+    focus_keyword: Optional[str] = None
+    canonical_url: Optional[str] = None
+    schema_type: Optional[str] = None
 
 def _serialize_news(doc, include_content=True):
     out = {
@@ -3448,10 +3468,39 @@ def _serialize_news(doc, include_content=True):
         "author_name": doc.get("author_name", ""),
         "created_at": doc.get("created_at", ""),
         "updated_at": doc.get("updated_at", ""),
+        "published_at": doc.get("published_at") or doc.get("created_at", ""),
     }
+    for k in NEWS_SEO_FIELDS:
+        out[k] = doc.get(k) or ("auto" if k == "schema_type" else "")
     if include_content:
         out["content_html"] = sanitize_html(doc.get("content_html", ""))
     return out
+
+NEWS_SEO_FIELDS = ("cover_image_title", "cover_image_alt", "cover_image_caption", "meta_title",
+                   "meta_description", "focus_keyword", "canonical_url", "schema_type")
+
+async def _unique_news_slug(slug: str, exclude_id=None) -> str:
+    base = _slugify(slug) or "notizia"
+    slug, counter = base, 0
+    while True:
+        q = {"$or": [{"slug": slug}, {"old_slugs": slug}]}
+        if exclude_id:
+            q["_id"] = {"$ne": exclude_id}
+        if not await db.news.find_one(q, {"_id": 1}):
+            return slug
+        counter += 1
+        slug = f"{base}-{counter}"
+
+async def _check_news_seo(data: dict):
+    _, calc_url = await _get_domains()
+    can = (data.get("canonical_url") or "").strip()
+    if can and not can.startswith(calc_url + "/"):
+        raise HTTPException(status_code=400, detail=f"L'URL canonico deve iniziare con {calc_url}/")
+    if data.get("schema_type") and data["schema_type"] not in ("auto", "Article", "NewsArticle"):
+        raise HTTPException(status_code=400, detail="Tipo di contenuto non valido")
+    for k in ("meta_title", "meta_description", "cover_image_alt", "cover_image_title", "cover_image_caption", "focus_keyword"):
+        if k in data and data[k] is not None:
+            data[k] = data[k].strip()
 
 async def _news_require_editor(current_user: dict = Depends(get_current_user)):
     if not (current_user.get("is_admin") or current_user.get("is_shop_owner")):
@@ -3464,15 +3513,10 @@ async def admin_list_news(current_user: dict = Depends(_news_require_editor)):
 
 @api_router.post("/admin/news")
 async def create_news(n: NewsCreate, current_user: dict = Depends(_news_require_editor)):
-    slug = (n.slug or _slugify(n.title)).strip()
-    # Assicura slug univoco
-    counter = 0
-    base_slug = slug
-    while await db.news.find_one({"slug": slug}):
-        counter += 1
-        slug = f"{base_slug}-{counter}"
+    slug = await _unique_news_slug(n.slug or n.title)
     now = datetime.now(timezone.utc).isoformat()
     doc = n.model_dump()
+    await _check_news_seo(doc)
     doc["content_html"] = sanitize_html(doc.get("content_html", ""))
     doc["slug"] = slug
     doc["author_id"] = current_user["id"]
@@ -3488,17 +3532,30 @@ async def create_news(n: NewsCreate, current_user: dict = Depends(_news_require_
 
 @api_router.put("/admin/news/{nid}")
 async def update_news(nid: str, n: NewsUpdate, current_user: dict = Depends(_news_require_editor)):
+    if not ObjectId.is_valid(nid):
+        raise HTTPException(status_code=404, detail="Notizia non trovata")
+    cur = await db.news.find_one({"_id": ObjectId(nid)}, {"slug": 1})
+    if not cur:
+        raise HTTPException(status_code=404, detail="Notizia non trovata")
     upd = {k: v for k, v in n.model_dump().items() if v is not None}
+    await _check_news_seo(upd)
     if "content_html" in upd:
         upd["content_html"] = sanitize_html(upd["content_html"])
-    if "title" in upd and not upd.get("slug"):
-        upd["slug"] = _slugify(upd["title"])
+    extra = {}
+    raw_slug = (upd.pop("slug", "") or "").strip()
+    new_slug = _slugify(raw_slug) if raw_slug else ""
+    if new_slug and new_slug != cur.get("slug"):
+        upd["slug"] = await _unique_news_slug(new_slug, exclude_id=cur["_id"])
+        if cur.get("slug"):
+            extra = {"$addToSet": {"old_slugs": cur["slug"]}}
     upd["updated_at"] = datetime.now(timezone.utc).isoformat()
     if upd.get("is_published"):
         old = await db.news.find_one({"_id": ObjectId(nid)}, {"is_published": 1})
         if old and not old.get("is_published"):
             upd["published_at"] = upd["updated_at"]
-    await db.news.update_one({"_id": ObjectId(nid)}, {"$set": upd})
+    await db.news.update_one({"_id": ObjectId(nid)}, {"$set": upd, **extra})
+    if "slug" in upd:
+        await db.news.update_one({"_id": ObjectId(nid)}, {"$pull": {"old_slugs": upd["slug"]}})
     d = await db.news.find_one({"_id": ObjectId(nid)})
     return _serialize_news(d)
 
@@ -3523,11 +3580,72 @@ async def public_list_news(category: Optional[str] = None, limit: int = 50, feat
 async def public_news_detail(slug: str):
     d = await db.news.find_one({"slug": slug, "is_published": True})
     if not d:
+        moved = await db.news.find_one({"old_slugs": slug, "is_published": True}, {"slug": 1})
+        if moved:
+            return RedirectResponse(url=f"/api/public/news/{moved['slug']}", status_code=301)
         raise HTTPException(status_code=404, detail="Notizia non trovata")
     # Incrementa contatore letture
     await db.news.update_one({"_id": d["_id"]}, {"$inc": {"views": 1}})
     d["views"] = int(d.get("views", 0)) + 1
-    return _serialize_news(d)
+    _, calc_url = await _get_domains()
+    out = _serialize_news(d)
+    out["seo"] = news_seo.build_seo(d, calc_url)
+    return out
+
+@api_router.get("/public/news-cover/{nid}", include_in_schema=False)
+async def public_news_cover(nid: str):
+    if not ObjectId.is_valid(nid):
+        raise HTTPException(status_code=404, detail="Immagine non trovata")
+    d = await db.news.find_one({"_id": ObjectId(nid), "is_published": True}, {"cover_image": 1})
+    img = (d or {}).get("cover_image") or ""
+    m = re.match(r"data:(image/[\w.+-]+);base64,(.*)", img, re.S)
+    if not m:
+        raise HTTPException(status_code=404, detail="Immagine non trovata")
+    return Response(content=base64.b64decode(m.group(2)), media_type=m.group(1),
+                    headers={"Cache-Control": "public, max-age=86400"})
+
+_index_cache = {"html": None, "ts": 0.0}
+
+async def _spa_index() -> str:
+    now = datetime.now(timezone.utc).timestamp()
+    if _index_cache["html"] and now - _index_cache["ts"] < 60:
+        return _index_cache["html"]
+    async with httpx.AsyncClient(timeout=5) as c:
+        r = await c.get(os.environ["SEO_INDEX_URL"])
+        r.raise_for_status()
+    _index_cache.update(html=r.text, ts=now)
+    return r.text
+
+@api_router.get("/seo/render", include_in_schema=False)
+async def seo_render(path: str, request: Request):
+    """Prerender HTML delle pagine notizie (chiamato da nginx del frontend)."""
+    shop_url, calc_url = await _get_domains()
+    host = (request.headers.get("host") or "").lower()
+    path = "/" + path.strip("/")
+    if host and host != calc_url.split("://", 1)[-1] and (host.startswith("shop.") or host.startswith("listino.")):
+        return RedirectResponse(url=calc_url + path, status_code=301)
+    index = await _spa_index()
+    headers = {"Cache-Control": "public, max-age=300"}
+    if path == "/news":
+        items = [d async for d in db.news.find({"is_published": True}, {"title": 1, "slug": 1, "excerpt": 1}).sort("created_at", -1).limit(100)]
+        seo = {"title": "Notizie", "full_title": f"Notizie · {news_seo.SITE_NAME}",
+               "description": "Novità, guide e aggiornamenti su stampa 3D, calcolo costi e lavorazioni Cricut.",
+               "canonical": f"{calc_url}/news", "image": "", "type": "website",
+               "json_ld": {"@context": "https://schema.org", "@type": "CollectionPage", "name": "Notizie", "url": f"{calc_url}/news",
+                           "hasPart": [{"@type": "Article", "headline": d.get("title", ""), "url": f"{calc_url}/news/{d.get('slug', '')}"} for d in items]}}
+        return HTMLResponse(news_seo.inject(index, news_seo.head_tags(seo), news_seo.news_list_body(items)), headers=headers)
+    m = re.fullmatch(r"/news/([\w-]+)", path)
+    d = await db.news.find_one({"slug": m.group(1), "is_published": True}) if m else None
+    if m and not d:
+        moved = await db.news.find_one({"old_slugs": m.group(1), "is_published": True}, {"slug": 1})
+        if moved:
+            return RedirectResponse(url=f"{calc_url}/news/{moved['slug']}", status_code=301)
+    if not d:
+        seo = {"full_title": f"Pagina non trovata · {news_seo.SITE_NAME}", "description": "Contenuto non disponibile."}
+        return HTMLResponse(news_seo.inject(index, news_seo.head_tags(seo, noindex=True), ""), status_code=404)
+    seo = news_seo.build_seo(d, calc_url)
+    body = news_seo.article_body(d, seo, sanitize_html(d.get("content_html", "")))
+    return HTMLResponse(news_seo.inject(index, news_seo.head_tags(seo), body), headers=headers)
 
 @api_router.get("/news/unread")
 async def news_unread(current_user: dict = Depends(get_current_user)):

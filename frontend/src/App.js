@@ -34,7 +34,8 @@ import CookiePolicyPage from "./pages/CookiePolicyPage";
 import ClientsPage from "./pages/ClientsPage";
 import QuotesPage from "./pages/QuotesPage";
 import DemoCalculatorPage from "./pages/DemoCalculatorPage";
-import CricutPage from "./pages/CricutPage";
+import CricutPage, { CricutMaterialsPage } from "./pages/CricutPage";
+import WarehouseLayout from "./components/WarehouseLayout";
 import CricutCalculatorPage from "./pages/CricutCalculatorPage";
 import Print3DLayout from "./components/Print3DLayout";
 import NewsListPage from "./pages/NewsListPage";
@@ -137,12 +138,18 @@ function AppRoutes() {
         <Route index element={<Navigate to="/print3d/quotes" replace />} />
         <Route path="quotes" element={<QuotesPage />} />
         <Route path="calculator" element={<CalculatorPage />} />
+        <Route path="filaments" element={<Navigate to="/warehouse/filaments" replace />} />
+        <Route path="accessories" element={<Navigate to="/warehouse/accessories" replace />} />
+      </Route>
+      <Route path="/warehouse" element={<ProtectedRoute><WarehouseLayout /></ProtectedRoute>}>
+        <Route index element={<Navigate to="/warehouse/filaments" replace />} />
         <Route path="filaments" element={<FilamentsPage />} />
         <Route path="accessories" element={<AccessoriesPage />} />
+        <Route path="materials" element={<CricutMaterialsPage />} />
       </Route>
       {/* Vecchie URL → redirect ai nuovi tab (retrocompatibilita') */}
-      <Route path="/filaments" element={<Navigate to="/print3d/filaments" replace />} />
-      <Route path="/accessories" element={<Navigate to="/print3d/accessories" replace />} />
+      <Route path="/filaments" element={<Navigate to="/warehouse/filaments" replace />} />
+      <Route path="/accessories" element={<Navigate to="/warehouse/accessories" replace />} />
       <Route path="/calculator" element={<Navigate to="/print3d/calculator" replace />} />
       <Route path="/quotes" element={<Navigate to="/print3d/quotes" replace />} />
       <Route path="/sales" element={<ProtectedRoute><SalesPage /></ProtectedRoute>} />

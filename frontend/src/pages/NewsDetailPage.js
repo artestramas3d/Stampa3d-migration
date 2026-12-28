@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { getPublicNewsDetail, markNewsRead } from '../lib/api';
 import { Newspaper, ArrowLeft, Calendar, Eye, Home, Share2 } from 'lucide-react';
 import { SeoHead } from '../components/SeoHead';
@@ -8,6 +8,7 @@ import { toast } from 'sonner';
 
 export default function NewsDetailPage() {
   const { slug } = useParams();
+  const navigate = useNavigate();
   const [n, setN] = useState(null);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
@@ -15,10 +16,11 @@ export default function NewsDetailPage() {
   useEffect(() => {
     setLoading(true);
     getPublicNewsDetail(slug).then(d => {
+      if (d.slug && d.slug !== slug) navigate(`/news/${d.slug}`, { replace: true });
       setN(d);
       if (document.cookie.includes('has_session=')) markNewsRead(d.id).then(() => window.dispatchEvent(new Event('news-read'))).catch(() => {});
     }).catch(() => setNotFound(true)).finally(() => setLoading(false));
-  }, [slug]);
+  }, [slug, navigate]);
 
   if (loading) return <div className="min-h-screen flex items-center justify-center bg-[#fafafa]"><p className="text-gray-400">Caricamento...</p></div>;
   if (notFound || !n) return (
@@ -32,7 +34,7 @@ export default function NewsDetailPage() {
   );
 
   const share = async () => {
-    const url = window.location.href;
+    const url = n.seo?.canonical || window.location.href;
     if (navigator.share) {
       try { await navigator.share({ title: n.title, text: n.excerpt, url }); } catch { /* user cancelled */ }
     } else {
@@ -41,31 +43,24 @@ export default function NewsDetailPage() {
     }
   };
 
-  const jsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'Article',
-    headline: n.title,
-    description: n.excerpt,
-    image: n.cover_image,
-    datePublished: n.created_at,
-    dateModified: n.updated_at,
-    author: { '@type': 'Person', name: n.author_name || 'Artes&Tramas' },
-    articleSection: n.category,
-  };
+  const seo = n.seo || {};
 
   return (
     <div className="min-h-screen bg-[#fafafa]" data-testid="news-detail-page">
       <SeoHead
-        title={`${n.title} · Artes&Tramas`}
-        description={n.excerpt || n.title}
-        image={n.cover_image || ''}
+        title={seo.full_title || n.title}
+        description={seo.description || n.excerpt || n.title}
+        image={seo.image || ''}
+        imageAlt={seo.image_alt}
+        url={seo.canonical}
         type="article"
-        jsonLd={jsonLd}
+        article={seo}
+        jsonLd={seo.json_ld}
       />
 
       {n.cover_image && (
         <div className="relative h-64 sm:h-96 overflow-hidden">
-          <img src={n.cover_image} alt={n.title} loading="eager" fetchPriority="high" className="w-full h-full object-cover" />
+          <img src={n.cover_image} alt={n.cover_image_alt || n.title} title={n.cover_image_title || n.title} loading="eager" fetchPriority="high" className="w-full h-full object-cover" data-testid="news-cover-img" />
           <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent" />
         </div>
       )}
@@ -81,6 +76,7 @@ export default function NewsDetailPage() {
           </div>
 
           <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 leading-tight">{n.title}</h1>
+          {n.cover_image && n.cover_image_caption && <p className="text-xs italic text-gray-500 mt-2" data-testid="news-cover-caption">{n.cover_image_caption}</p>}
 
           <div className="flex flex-wrap items-center gap-3 mt-3 mb-6 text-xs text-gray-500 pb-4 border-b border-gray-100">
             <span className="inline-flex items-center gap-1"><Calendar className="w-3 h-3" />{(n.created_at || '').slice(0, 10)}</span>
