@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
-import { getPublicNewsDetail, markNewsRead } from '../lib/api';
+import { getPublicNewsDetail, markNewsRead, getRelatedNews } from '../lib/api';
+import { ShareButtons } from '../components/ShareButtons';
+import { NewsCard } from './NewsListPage';
 import { Newspaper, ArrowLeft, Calendar, Eye, Home, Share2 } from 'lucide-react';
 import { SeoHead } from '../components/SeoHead';
 import { NEWS_PROSE } from '../components/NewsContentEditor';
@@ -10,6 +12,7 @@ export default function NewsDetailPage() {
   const { slug } = useParams();
   const navigate = useNavigate();
   const [n, setN] = useState(null);
+  const [related, setRelated] = useState([]);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
 
@@ -18,6 +21,8 @@ export default function NewsDetailPage() {
     getPublicNewsDetail(slug).then(d => {
       if (d.slug && d.slug !== slug) navigate(`/news/${d.slug}`, { replace: true });
       setN(d);
+      window.scrollTo(0, 0);
+      getRelatedNews(d.slug).then(setRelated).catch(() => setRelated([]));
       if (document.cookie.includes('has_session=')) markNewsRead(d.id).then(() => window.dispatchEvent(new Event('news-read'))).catch(() => {});
     }).catch(() => setNotFound(true)).finally(() => setLoading(false));
   }, [slug, navigate]);
@@ -93,10 +98,20 @@ export default function NewsDetailPage() {
             dangerouslySetInnerHTML={{ __html: n.content_html || '<p class="text-gray-400 italic">Contenuto non ancora disponibile.</p>' }}
           />
 
+          <ShareButtons url={n.seo?.canonical || window.location.href} title={n.title} />
+
           <div className="mt-8 pt-6 border-t border-gray-100">
             <Link to="/news" className="inline-flex items-center gap-1.5 text-orange-500 font-semibold hover:text-orange-600" data-testid="news-back"><ArrowLeft className="w-4 h-4" />Torna alle notizie</Link>
           </div>
         </div>
+        {related.length > 0 && (
+          <section className="mt-10" data-testid="news-related">
+            <h2 className="text-xl font-bold text-gray-900 mb-4">Potrebbe interessarti anche</h2>
+            <div className="grid sm:grid-cols-3 gap-4">
+              {related.map(r => <NewsCard key={r.id} n={r} />)}
+            </div>
+          </section>
+        )}
       </article>
     </div>
   );

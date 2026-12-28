@@ -70,12 +70,12 @@ export default function NewsListPage() {
   );
 }
 
-function NewsCard({ n, isNew }) {
+export function NewsCard({ n, isNew }) {
   return (
     <Link to={`/news/${n.slug}`} className="group bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-lg hover:-translate-y-0.5 transition-all block" data-testid={`news-card-${n.slug}`}>
       <div className="aspect-[16/9] bg-gray-100 relative overflow-hidden">
         {n.cover_image ? (
-          <img src={n.cover_image} alt={n.title} loading="lazy" decoding="async" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
+          <img src={n.cover_image} alt={n.cover_image_alt || n.title} loading="lazy" decoding="async" className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
         ) : (
           <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-orange-100 to-pink-100"><Newspaper className="w-12 h-12 text-orange-300" /></div>
         )}

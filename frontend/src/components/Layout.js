@@ -43,7 +43,7 @@ function Sidebar({ onNavigate, banners, siteSettings }) {
   const navItems = [
     { path: '/', label: t('dashboard'), icon: LayoutDashboard },
     { path: '/statistics', label: 'Statistiche', icon: BarChart3 },
-    { path: '/print3d', label: 'Calcolatore costi Stampa 3D', icon: Printer, match: '/print3d' },
+    { path: '/print3d/calculator', label: 'Calcolatore costi Stampa 3D', icon: Printer, match: '/print3d' },
     { path: '/cricut', label: 'Calcolatore costi Plotter da taglio', icon: Scissors, match: '/cricut' },
     { path: '/sales', label: t('sales'), icon: Receipt },
     { path: '/warehouse', label: 'Magazzino', icon: Warehouse, match: '/warehouse' },

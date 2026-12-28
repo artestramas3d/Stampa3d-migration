@@ -3604,6 +3604,21 @@ async def public_news_detail(slug: str):
     out["seo"] = news_seo.build_seo(d, calc_url)
     return out
 
+async def _related_news(d: dict, limit: int = 3) -> list:
+    base = {"is_published": True, "_id": {"$ne": d["_id"]}}
+    out = [x async for x in db.news.find({**base, "category": d.get("category")}).sort("created_at", -1).limit(limit)]
+    if len(out) < limit:
+        q = {**base, "_id": {"$nin": [d["_id"]] + [x["_id"] for x in out]}}
+        out += [x async for x in db.news.find(q).sort("created_at", -1).limit(limit - len(out))]
+    return out
+
+@api_router.get("/public/news/{slug}/related")
+async def public_news_related(slug: str):
+    d = await db.news.find_one({"slug": slug, "is_published": True}, {"category": 1})
+    if not d:
+        raise HTTPException(status_code=404, detail="Notizia non trovata")
+    return [_serialize_news(x, include_content=False) for x in await _related_news(d)]
+
 @api_router.get("/public/news-cover/{nid}", include_in_schema=False)
 async def public_news_cover(nid: str):
     if not ObjectId.is_valid(nid):
@@ -3656,7 +3671,7 @@ async def seo_render(path: str, request: Request):
         seo = {"full_title": f"Pagina non trovata · {news_seo.SITE_NAME}", "description": "Contenuto non disponibile."}
         return HTMLResponse(news_seo.inject(index, news_seo.head_tags(seo, noindex=True), ""), status_code=404)
     seo = news_seo.build_seo(d, calc_url)
-    body = news_seo.article_body(d, seo, sanitize_html(d.get("content_html", "")))
+    body = news_seo.article_body(d, seo, sanitize_html(d.get("content_html", "")), await _related_news(d))
     return HTMLResponse(news_seo.inject(index, news_seo.head_tags(seo), body), headers=headers)
 
 @api_router.get("/news/unread")

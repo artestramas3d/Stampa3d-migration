@@ -55,3 +55,8 @@ Dettagli completi in `SECURITY_REPORT.md`.
 - Cambio slug: redirect 301 dal vecchio URL; shop/listino /news → 301 al calcolatore.
 - FIX CRITICO: la modifica di una notizia esistente svuotava il contenuto (il form usava la lista senza testo). Ora carica la notizia completa (`GET /api/admin/news/{id}`).
 - Nuova variabile backend: `SEO_INDEX_URL=http://frontend:80/index.html`.
+
+## 2026-12-28 — Notizie correlate, condivisione, apertura Calcolatore
+- In fondo a ogni notizia: 3 notizie correlate (stessa categoria, poi le più recenti) — `GET /api/public/news/{slug}/related`, incluse anche nel prerender come link interni.
+- Pulsanti WhatsApp, Facebook, Telegram e Copia link con URL canonico del calcolatore.
+- "Calcolatore costi Stampa 3D" apre direttamente il tab Calcolatore (tab Calcolatore per primo).

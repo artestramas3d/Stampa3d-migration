@@ -135,7 +135,7 @@ function AppRoutes() {
       <Route path="/" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
       {/* Stampa 3D: pagina unificata con 4 tab (Preventivi / Calcolatore / Filamenti / Accessori) */}
       <Route path="/print3d" element={<ProtectedRoute><Print3DLayout /></ProtectedRoute>}>
-        <Route index element={<Navigate to="/print3d/quotes" replace />} />
+        <Route index element={<Navigate to="/print3d/calculator" replace />} />
         <Route path="quotes" element={<QuotesPage />} />
         <Route path="calculator" element={<CalculatorPage />} />
         <Route path="filaments" element={<Navigate to="/warehouse/filaments" replace />} />

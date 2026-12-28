@@ -239,3 +239,4 @@ App web calcolatore costi stampa 3D per maker. Traccia costi, materiali, vendite
 - DONE: Magazzino menu (/warehouse), News SEO completa (prerender, OG/Twitter, JSON-LD, sitemap/robots, 301 slug, shop→calc 301), fix perdita contenuto in modifica notizia. Tests: iteration_21/22 + backend/tests/test_iter21_news_seo.py, test_iter22_news_fixes.py (need env TEST_USER_EMAIL/TEST_USER_PASSWORD).
 - Prod requirement: add SEO_INDEX_URL=http://frontend:80/index.html to backend/.env; rebuild frontend+backend.
 - Known minor (pre-existing): /admin Utenti tab overflows horizontally at 390px.
+- DONE 2026-12-28: related news, share buttons, print3d opens calculator by default.

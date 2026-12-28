@@ -257,3 +257,4 @@ export const getPublicNewsDetail = (slug) => api.get(`/public/news/${slug}`).the
 export const getPublicNewsCategories = () => api.get('/public/news-categories').then(r => r.data);
 
 export default api;
+export const getRelatedNews = (slug) => api.get(`/public/news/${slug}/related`).then(r => r.data);

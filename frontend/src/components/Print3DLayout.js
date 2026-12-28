@@ -8,8 +8,8 @@ import { Printer, Calculator as CalcIcon, FileText } from 'lucide-react';
 export default function Print3DLayout() {
   const location = useLocation();
   const tabs = [
-    { path: '/print3d/quotes', label: 'Preventivi', icon: FileText },
     { path: '/print3d/calculator', label: 'Calcolatore', icon: CalcIcon },
+    { path: '/print3d/quotes', label: 'Preventivi', icon: FileText },
   ];
 
   return (

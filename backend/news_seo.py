@@ -127,7 +127,7 @@ def head_tags(seo: dict, noindex: bool = False) -> str:
     return "\n".join(t)
 
 
-def article_body(doc: dict, seo: dict, content_html: str) -> str:
+def article_body(doc: dict, seo: dict, content_html: str, related: list = ()) -> str:
     e = lambda v: html.escape(str(v or ""), quote=True)
     img = ""
     if seo.get("image"):
@@ -138,7 +138,15 @@ def article_body(doc: dict, seo: dict, content_html: str) -> str:
     return (f'<article style="max-width:760px;margin:0 auto;padding:24px;font-family:sans-serif">'
             f'<nav><a href="/">Home</a> / <a href="/news">Notizie</a></nav>{img}'
             f'<h1>{e(doc.get("title"))}</h1><p><time datetime="{e(seo.get("published_time"))}">{e(date)}</time> · {e(seo.get("author"))}</p>'
-            f'{content_html}</article>')
+            f'{content_html}{related_links(related)}</article>')
+
+
+def related_links(items) -> str:
+    if not items:
+        return ""
+    e = lambda v: html.escape(str(v or ""), quote=True)
+    lis = "".join(f'<li><a href="/news/{e(n.get("slug"))}">{e(n.get("title"))}</a></li>' for n in items)
+    return f"<aside><h2>Potrebbe interessarti anche</h2><ul>{lis}</ul></aside>"
 
 
 def news_list_body(items: list) -> str:
