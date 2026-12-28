@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { getPublicNews, getPublicNewsCategories, getNewsUnread } from '../lib/api';
+import { getPublicNews, getPublicNewsCategories, getNewsUnread, markNewsSeen } from '../lib/api';
 import { Newspaper, ArrowRight, Calendar, Eye, Home } from 'lucide-react';
 import { SeoHead } from '../components/SeoHead';
 
@@ -13,7 +13,10 @@ export default function NewsListPage() {
   const [unread, setUnread] = useState([]);
 
   useEffect(() => {
-    if (document.cookie.includes('has_session=')) getNewsUnread().then(d => setUnread(d.ids)).catch(() => {});
+    if (document.cookie.includes('has_session=')) {
+      getNewsUnread().then(d => setUnread(d.ids)).catch(() => {});
+      markNewsSeen().then(() => window.dispatchEvent(new Event('news-read'))).catch(() => {});
+    }
   }, []);
 
   useEffect(() => {

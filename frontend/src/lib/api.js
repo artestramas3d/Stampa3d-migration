@@ -34,6 +34,7 @@ export const deleteFilament = (id) => api.delete(`/filaments/${id}`).then(r => r
 export const muteLowStock = (muted, ids = []) => api.post('/filaments/mute-low-stock', { muted, ids }).then(r => r.data);
 export const bulkSetFilamentCodes = (items) => api.put('/filaments/codes', { items }).then(r => r.data);
 export const getNewsUnread = () => api.get('/news/unread').then(r => r.data);
+export const markNewsSeen = () => api.post('/news/seen').then(r => r.data);
 export const markNewsRead = (id) => api.post(`/news/${id}/read`).then(r => r.data);
 export const bulkPurchaseFilaments = (data) => api.post('/filaments/bulk', data).then(r => r.data);
 export const getFilamentPresets = () => api.get('/filament-presets').then(r => r.data);

@@ -3676,18 +3676,26 @@ async def seo_render(path: str, request: Request):
 
 @api_router.get("/news/unread")
 async def news_unread(current_user: dict = Depends(get_current_user)):
-    u = await db.users.find_one({"_id": ObjectId(current_user["id"])}, {"news_seen_since": 1, "news_read_ids": 1}) or {}
+    u = await db.users.find_one({"_id": ObjectId(current_user["id"])}, {"news_seen_since": 1, "news_read_ids": 1, "news_dot_cleared_at": 1}) or {}
     since = u.get("news_seen_since")
     if not since:
         since = datetime.now(timezone.utc).isoformat()
         await db.users.update_one({"_id": ObjectId(current_user["id"])}, {"$set": {"news_seen_since": since}})
     read = set(u.get("news_read_ids") or [])
-    ids = []
+    cleared = max(since, u.get("news_dot_cleared_at") or "")
+    ids, dot = [], 0
     async for d in db.news.find({"is_published": True}, {"published_at": 1, "created_at": 1}):
         nid = str(d["_id"])
-        if (d.get("published_at") or d.get("created_at") or "") > since and nid not in read:
+        pub = d.get("published_at") or d.get("created_at") or ""
+        if pub > since and nid not in read:
             ids.append(nid)
-    return {"count": len(ids), "ids": ids}
+            dot += pub > cleared
+    return {"count": dot, "ids": ids}
+
+@api_router.post("/news/seen")
+async def news_mark_seen(current_user: dict = Depends(get_current_user)):
+    await db.users.update_one({"_id": ObjectId(current_user["id"])}, {"$set": {"news_dot_cleared_at": datetime.now(timezone.utc).isoformat()}})
+    return {"ok": True}
 
 @api_router.post("/news/{nid}/read")
 async def news_mark_read(nid: str, current_user: dict = Depends(get_current_user)):
