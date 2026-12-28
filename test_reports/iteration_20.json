@@ -1,0 +1,35 @@
+{
+  "summary": "Tested all 7 requested features end to end, backend and frontend. Backend: 8 new pytest cases in test_iter20_news_mute_codes.py, all pass. They cover news unread/read, a draft that gets published counting as unread, script removal from HTML, invalid id returning 404, auth returning 401, mute plus the dashboard filter, mute reset after a single purchase (both by filament_id and by matching attributes), bulk codes (save, uppercase, duplicate rejected, swap allowed, invalid code 400, unknown id 404). Frontend (Playwright, desktop): the sidebar dot appears after publishing a news item from the Admin dialog; /news shows the NUOVA badge; the detail page marks the item read, after which the badge and the dot disappear. The HTML editor has 3 tabs; pasted HTML is kept when switching tabs; the preview and the detail page contain the h2 and table elements; the script was removed and did not run. On the Filaments page, muting hides the alert and shows the BellOff icon; unmuting brings the alert back. The dashboard mute button hides the alert. Assegna codici works: Enter moves to the next row, the generator fills PREFIX001 and on, the duplicate-code toast appears, the codes save and show on the cards. The filament search works by code, color and brand. The calculator combobox search works by code, shows 'Nessun filamento trovato' when nothing matches, and the selection shows code and name; the cost is correct (100g x 0.02 = EUR 2.00). One design issue: formatted HTML is not styled, so headings and tables look like plain text.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/news/{nid}/read", "issue": "Checks only that the id is a valid ObjectId, not that the news item exists. Any valid id is added to users.news_read_ids, and that list grows without limit."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "News detail page and admin preview (NEWS_PROSE)", "issues": ["@tailwindcss/typography is NOT installed (tailwind.config.js has only the tailwindcss-animate plugin), so every 'prose' class does nothing. Because Tailwind preflight resets the styles, a pasted <h2> looks like body text and a <table> has no borders, padding or header style. In the screenshots, 'Titolo HTML' and 'cella-a cella-b' look like plain paragraphs. This undermines feature (3), whose purpose is formatted HTML prepared with AI. Fix: yarn add -D @tailwindcss/typography and add it to plugins, or add explicit styles for h1-h4/table/th/td/hr/blockquote in NEWS_PROSE or index.css."]},
+      {"screen": "News detail (dev only)", "issues": ["React.StrictMode runs the detail effect twice, so in preview views go up by 2 per visit and markNewsRead is called twice. This does not happen in a production build."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter20_news_mute_codes.py", "/app/test_reports/pytest/iter20.xml"],
+  "action_items": [
+    "Install and register @tailwindcss/typography (or add explicit heading and table CSS) so that pasted AI HTML renders with formatting on /news/<slug> and in the editor preview",
+    "Optional: in POST /api/news/{nid}/read, check that the news item exists and is published before calling $addToSet",
+    "Optional: sanitize the client-side preview too (NewsContentEditor preview uses dangerouslySetInnerHTML on raw input). The risk is admin-only self-XSS, because the server sanitizes on save."
+  ],
+  "critical_code_review_comments": [
+    "PUT /api/filaments/codes checks every code before writing anything, so it is effectively atomic for duplicates. The writes are still separate update_one calls, which bulk_write would replace.",
+    "The FilamentsPage 'Tacita avviso' and DashboardPage mute buttons mute ALL low-stock filaments, including ones the user has not looked at. This is as designed, but there is no undo-all; filaments can only be unmuted one at a time via the BellOff icon.",
+    "The dashboard mute onClick has no try/catch, so a failed API call gives the user no error toast.",
+    "server.py is more than 5300 lines and should be split into routers."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter20_news_mute_codes.py"],
+  "success_rate": {"backend": "100%", "frontend": "100% functional (1 design issue)"},
+  "seed_data_creation": "Created temporary TEST_ filaments (TEST_UILow, TEST_UIOk, plus pytest TAG-branded ones), the purchases created by pytest, and the news items TEST_UI News, TEST_News and TEST_Draft. All were deleted by id. The mute button affects all low-stock filaments, so the user's real 'PLA Nero Sunlu' was temporarily muted during testing; it was reset to low_stock_muted=false. No codes were assigned to pre-existing filaments; all still have an empty code. testuser's news_read_ids now holds the ids of the deleted test news (harmless).",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && REACT_APP_BACKEND_URL=... TEST_USER_EMAIL=testuser@example.com TEST_USER_PASSWORD=password123 pytest tests/test_iter20_news_mute_codes.py -p no:xdist -o addopts=''. In the UI, click [data-testid=cookie-reject-all] first. Admin news is reached via admin-group-content > tab-news > admin-news-add. The Mute button mutes the user's real filament 'PLA Nero Sunlu' (id 69c805e00964f5a4e749cc73, remaining -55g); unmute it afterwards. In Assegna codici, clear the generated codes on non-TEST rows before saving, so real filaments are not changed."
+}

@@ -230,3 +230,7 @@ App web calcolatore costi stampa 3D per maker. Traccia costi, materiali, vendite
 ## Backlog
 - P2: Stripe marketplace digitale; Telegram bot admin
 - P3: refactor server.py e AdminPanelPage.js; cookie banner sopra i dialog (z-index globale)
+
+## Update 2026-12-28
+- DONE: news unread dot, low-stock mute (auto-reset on restock), news HTML editor mode + preview, bulk code assignment dialog, code search (Filaments page + Calculator combobox), user log docs/LOG_NOVITA_MAGAZZINO_CODICI.(md|html). Tested: iteration_20 (backend 100%, frontend 100%), typography styling fix verified by screenshot.
+- Backlog: category sales-count live refresh in Settings; Phase 1 manual prod actions; Phases 2–7 only on explicit approval.

@@ -37,3 +37,11 @@ Dettagli completi in `SECURITY_REPORT.md`.
 
 ### Operazioni manuali richieste
 - Ruotare la password dell'account admin e `JWT_SECRET`, aggiungere gli header in nginx e verificare `testuser` in produzione (vedi `SECURITY_REPORT.md`, sezione 5).
+
+## 2026-12-28 — Notizie, avvisi scorte, codici magazzino
+- Pallino "notizie non lette" nel menu laterale + badge NUOVA nella lista; sparisce alla lettura (`GET /api/news/unread`, `POST /api/news/{id}/read`, campo `published_at`).
+- Avviso scorte basse tacitabile per filamento (`POST /api/filaments/mute-low-stock`), si riattiva automaticamente ad ogni rifornimento; filtrato anche in Dashboard.
+- Editor notizie con modalità Visuale / Codice HTML / Anteprima; stili `.news-content` per titoli, tabelle, liste.
+- "Assegna codici": tabella per assegnare in blocco i codici ai filamenti esistenti, con generatore automatico (`PUT /api/filaments/codes`).
+- Ricerca per codice nella pagina Filamenti e menu filamenti con ricerca nel Calcolatore (FilamentPicker).
+- Log utenti: `docs/LOG_NOVITA_MAGAZZINO_CODICI.md` e `.html` (pronto da incollare come notizia).

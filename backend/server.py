@@ -3548,6 +3548,8 @@ async def news_unread(current_user: dict = Depends(get_current_user)):
 async def news_mark_read(nid: str, current_user: dict = Depends(get_current_user)):
     if not ObjectId.is_valid(nid):
         raise HTTPException(status_code=404, detail="Notizia non trovata")
+    if not await db.news.find_one({"_id": ObjectId(nid), "is_published": True}, {"_id": 1}):
+        raise HTTPException(status_code=404, detail="Notizia non trovata")
     await db.users.update_one({"_id": ObjectId(current_user["id"])}, {"$addToSet": {"news_read_ids": nid}})
     return {"ok": True}
 

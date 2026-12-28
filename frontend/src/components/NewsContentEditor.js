@@ -3,7 +3,7 @@ import { Textarea } from './ui/textarea';
 import { RichTextEditor } from './RichTextEditor';
 import { Code2, Eye, PenLine } from 'lucide-react';
 
-export const NEWS_PROSE = 'prose prose-sm sm:prose-base max-w-none prose-headings:font-heading prose-a:text-orange-500 [&_*:not([style*=color])]:!text-gray-800 [&_h1]:!text-gray-900 [&_h2]:!text-gray-900 [&_h3]:!text-gray-900 [&_strong]:!text-gray-900 [&_a]:!text-orange-500 [&_blockquote]:!text-gray-600 [&_blockquote]:border-orange-300 [&_ul]:!list-disc [&_ol]:!list-decimal [&_ul]:pl-6 [&_ol]:pl-6';
+export const NEWS_PROSE = 'news-content prose prose-sm sm:prose-base max-w-none prose-headings:font-heading prose-a:text-orange-500 [&_*:not([style*=color])]:!text-gray-800 [&_h1]:!text-gray-900 [&_h2]:!text-gray-900 [&_h3]:!text-gray-900 [&_strong]:!text-gray-900 [&_a]:!text-orange-500 [&_blockquote]:!text-gray-600 [&_blockquote]:border-orange-300 [&_ul]:!list-disc [&_ol]:!list-decimal [&_ul]:pl-6 [&_ol]:pl-6';
 
 const RICH_ONLY = /<(table|h1|h4|h5|h6|div|span|iframe|video|figure|u)\b|style=/i;
 const MODES = [
