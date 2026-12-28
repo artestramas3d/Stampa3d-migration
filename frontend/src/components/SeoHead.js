@@ -22,6 +22,7 @@ export function SeoHead({
   jsonLd = null,
   noindex = false,
   imageAlt = '',
+  socialTitle = '',
   article = null,
 }) {
   // Canonical: rimuove query string per evitare duplicati indicizzati da Google
@@ -41,7 +42,7 @@ export function SeoHead({
 
       {/* Open Graph */}
       <meta property="og:type" content={type} />
-      <meta property="og:title" content={title} />
+      <meta property="og:title" content={socialTitle || title} />
       {cleanDesc && <meta property="og:description" content={cleanDesc} />}
       {image && <meta property="og:image" content={image} />}
       {image && imageAlt && <meta property="og:image:alt" content={imageAlt} />}
@@ -55,7 +56,7 @@ export function SeoHead({
 
       {/* Twitter Card */}
       <meta name="twitter:card" content={image ? 'summary_large_image' : 'summary'} />
-      <meta name="twitter:title" content={title} />
+      <meta name="twitter:title" content={socialTitle || title} />
       {cleanDesc && <meta name="twitter:description" content={cleanDesc} />}
       {image && <meta name="twitter:image" content={image} />}
       {image && imageAlt && <meta name="twitter:image:alt" content={imageAlt} />}

@@ -10,7 +10,7 @@ import { Textarea } from '../components/ui/textarea';
 import { Badge } from '../components/ui/badge';
 import { Newspaper, Plus, Pencil, Trash2, Eye, Star, Image as ImageIcon, Upload } from 'lucide-react';
 import { toast } from 'sonner';
-import { getAdminNews, createNews, updateNews, deleteNews } from '../lib/api';
+import { getAdminNews, getAdminNewsItem, createNews, updateNews, deleteNews } from '../lib/api';
 import { NewsContentEditor } from '../components/NewsContentEditor';
 import { NewsSeoPanel, slugify } from '../components/NewsSeoPanel';
 import { compressImageBase64 } from '../lib/imageCompress';
@@ -42,7 +42,12 @@ export default function AdminNewsTab() {
   useEffect(() => { load(); }, []);
 
   const openNew = () => { setEditing(null); setSlugTouched(false); setForm(emptyNews); setDialogOpen(true); };
-  const openEdit = (n) => { setEditing(n); setSlugTouched(true); setForm({ ...emptyNews, ...n, _origSlug: n.slug }); setDialogOpen(true); };
+  const openEdit = async (n) => {
+    try {
+      const full = await getAdminNewsItem(n.id);
+      setEditing(full); setSlugTouched(true); setForm({ ...emptyNews, ...full, _origSlug: full.slug }); setDialogOpen(true);
+    } catch { toast.error('Impossibile caricare la notizia'); }
+  };
   const setTitle = (v) => setForm(f => ({ ...f, title: v, ...(slugTouched ? {} : { slug: slugify(v) }) }));
 
   const save = async () => {
@@ -106,9 +111,9 @@ export default function AdminNewsTab() {
                 <div className="flex-1 min-w-0 space-y-1">
                   <div className="flex items-start justify-between gap-2">
                     <h3 className="font-semibold text-sm truncate">{n.title}</h3>
-                    <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => openEdit(n)}><Pencil className="w-3.5 h-3.5" /></Button>
-                      <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={() => remove(n.id)}><Trash2 className="w-3.5 h-3.5" /></Button>
+                    <div className="flex gap-1 md:opacity-0 md:group-hover:opacity-100 transition-opacity">
+                      <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => openEdit(n)} data-testid={`news-edit-${n.id}`}><Pencil className="w-3.5 h-3.5" /></Button>
+                      <Button size="icon" variant="ghost" className="h-7 w-7 text-destructive" onClick={() => remove(n.id)} data-testid={`news-delete-${n.id}`}><Trash2 className="w-3.5 h-3.5" /></Button>
                     </div>
                   </div>
                   <div className="flex gap-1 flex-wrap">

@@ -12,7 +12,7 @@ export default function WarehouseLayout() {
   return (
     <div className="space-y-4" data-testid="warehouse-layout">
       <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white shadow-md">
+        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-orange-500 to-amber-500 flex items-center justify-center text-white shadow-md">
           <Warehouse className="w-5 h-5" />
         </div>
         <div>

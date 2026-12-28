@@ -248,6 +248,7 @@ export const getCricutProjectsFor3D = () => api.get('/cricut/projects-for-3d').t
 
 // News / Notizie
 export const getAdminNews = () => api.get('/admin/news').then(r => r.data);
+export const getAdminNewsItem = (id) => api.get(`/admin/news/${id}`).then(r => r.data);
 export const createNews = (data) => api.post('/admin/news', data).then(r => r.data);
 export const updateNews = (id, data) => api.put(`/admin/news/${id}`, data).then(r => r.data);
 export const deleteNews = (id) => api.delete(`/admin/news/${id}`).then(r => r.data);

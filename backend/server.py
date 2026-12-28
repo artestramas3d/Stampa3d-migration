@@ -3304,15 +3304,14 @@ async def sitemap_xml(request: Request):
     # Costruzione URL con deduplica (dict keyed by loc)
     urls_map = {}
 
-    # --- SHOP: home + listino ---
-    urls_map[f"{shop_url}/"] = (now, "weekly", "1.0")
-    urls_map[f"{shop_url}/listino"] = (now, "daily", "0.9")
-
-    # --- SHOP: prodotti pubblici ---
-    async for p in db.products.find({"is_public": True}):
-        slug = p.get("slug") or (_slugify(p.get("name", "")) + "-" + str(p["_id"])[-6:])
-        lastmod = (p.get("updated_at") or p.get("created_at") or "")[:10] or now
-        urls_map[f"{shop_url}/shop/prodotto/{slug}"] = (lastmod, "weekly", "0.7")
+    # --- SHOP: home + listino + prodotti (solo nella sitemap del dominio shop) ---
+    if is_shop_only:
+        urls_map[f"{shop_url}/"] = (now, "weekly", "1.0")
+        urls_map[f"{shop_url}/listino"] = (now, "daily", "0.9")
+        async for p in db.products.find({"is_public": True}):
+            slug = p.get("slug") or (_slugify(p.get("name", "")) + "-" + str(p["_id"])[-6:])
+            lastmod = (p.get("updated_at") or p.get("created_at") or "")[:10] or now
+            urls_map[f"{shop_url}/shop/prodotto/{slug}"] = (lastmod, "weekly", "0.7")
 
     # Le notizie hanno come dominio ufficiale il calcolatore (lo shop fa redirect 301)
     news_count = await db.news.count_documents({"is_published": True})
@@ -3534,7 +3533,7 @@ async def create_news(n: NewsCreate, current_user: dict = Depends(_news_require_
 async def update_news(nid: str, n: NewsUpdate, current_user: dict = Depends(_news_require_editor)):
     if not ObjectId.is_valid(nid):
         raise HTTPException(status_code=404, detail="Notizia non trovata")
-    cur = await db.news.find_one({"_id": ObjectId(nid)}, {"slug": 1})
+    cur = await db.news.find_one({"_id": ObjectId(nid)}, {"slug": 1, "canonical_url": 1})
     if not cur:
         raise HTTPException(status_code=404, detail="Notizia non trovata")
     upd = {k: v for k, v in n.model_dump().items() if v is not None}
@@ -3548,6 +3547,10 @@ async def update_news(nid: str, n: NewsUpdate, current_user: dict = Depends(_new
         upd["slug"] = await _unique_news_slug(new_slug, exclude_id=cur["_id"])
         if cur.get("slug"):
             extra = {"$addToSet": {"old_slugs": cur["slug"]}}
+            _, calc_url = await _get_domains()
+            can = upd.get("canonical_url", cur.get("canonical_url")) or ""
+            if can.rstrip("/") == f"{calc_url}/news/{cur['slug']}":
+                upd["canonical_url"] = f"{calc_url}/news/{upd['slug']}"
     upd["updated_at"] = datetime.now(timezone.utc).isoformat()
     if upd.get("is_published"):
         old = await db.news.find_one({"_id": ObjectId(nid)}, {"is_published": 1})
@@ -3559,9 +3562,18 @@ async def update_news(nid: str, n: NewsUpdate, current_user: dict = Depends(_new
     d = await db.news.find_one({"_id": ObjectId(nid)})
     return _serialize_news(d)
 
+@api_router.get("/admin/news/{nid}")
+async def admin_get_news(nid: str, current_user: dict = Depends(_news_require_editor)):
+    d = await db.news.find_one({"_id": ObjectId(nid)}) if ObjectId.is_valid(nid) else None
+    if not d:
+        raise HTTPException(status_code=404, detail="Notizia non trovata")
+    return _serialize_news(d)
+
 @api_router.delete("/admin/news/{nid}")
 async def delete_news(nid: str, current_user: dict = Depends(_news_require_editor)):
-    await db.news.delete_one({"_id": ObjectId(nid)})
+    res = await db.news.delete_one({"_id": ObjectId(nid)}) if ObjectId.is_valid(nid) else None
+    if not res or not res.deleted_count:
+        raise HTTPException(status_code=404, detail="Notizia non trovata")
     return {"message": "Notizia eliminata"}
 
 @api_router.get("/public/news")

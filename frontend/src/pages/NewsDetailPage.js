@@ -49,6 +49,7 @@ export default function NewsDetailPage() {
     <div className="min-h-screen bg-[#fafafa]" data-testid="news-detail-page">
       <SeoHead
         title={seo.full_title || n.title}
+        socialTitle={seo.title}
         description={seo.description || n.excerpt || n.title}
         image={seo.image || ''}
         imageAlt={seo.image_alt}
@@ -62,6 +63,7 @@ export default function NewsDetailPage() {
         <div className="relative h-64 sm:h-96 overflow-hidden">
           <img src={n.cover_image} alt={n.cover_image_alt || n.title} title={n.cover_image_title || n.title} loading="eager" fetchPriority="high" className="w-full h-full object-cover" data-testid="news-cover-img" />
           <div className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent" />
+          {n.cover_image_caption && <p className="absolute right-4 top-4 max-w-md text-right text-xs italic text-white/90 drop-shadow" data-testid="news-cover-caption">{n.cover_image_caption}</p>}
         </div>
       )}
 
@@ -76,7 +78,6 @@ export default function NewsDetailPage() {
           </div>
 
           <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 leading-tight">{n.title}</h1>
-          {n.cover_image && n.cover_image_caption && <p className="text-xs italic text-gray-500 mt-2" data-testid="news-cover-caption">{n.cover_image_caption}</p>}
 
           <div className="flex flex-wrap items-center gap-3 mt-3 mb-6 text-xs text-gray-500 pb-4 border-b border-gray-100">
             <span className="inline-flex items-center gap-1"><Calendar className="w-3 h-3" />{(n.created_at || '').slice(0, 10)}</span>

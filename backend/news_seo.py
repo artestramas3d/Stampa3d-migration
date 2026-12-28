@@ -7,11 +7,11 @@ SITE_NAME = "Artes&Tramas 3D"
 ARTICLE_CATEGORIES = {"guide", "guida", "tutorial"}
 _STRIP_HEAD = [
     r"<title>.*?</title>",
-    r"<meta\s+name=\"description\"[^>]*>",
-    r"<meta\s+name=\"robots\"[^>]*>",
-    r"<meta\s+property=\"og:[^\"]*\"[^>]*>",
-    r"<meta\s+name=\"twitter:[^\"]*\"[^>]*>",
-    r"<link\s+rel=\"canonical\"[^>]*>",
+    r"<meta[^>]*\sname=\"description\"[^>]*>",
+    r"<meta[^>]*\sname=\"robots\"[^>]*>",
+    r"<meta[^>]*\sproperty=\"og:[^\"]*\"[^>]*>",
+    r"<meta[^>]*\sname=\"twitter:[^\"]*\"[^>]*>",
+    r"<link[^>]*\srel=\"canonical\"[^>]*>",
 ]
 
 
@@ -58,6 +58,7 @@ def build_seo(doc: dict, calc_url: str) -> dict:
     published = doc.get("published_at") or doc.get("created_at") or ""
     modified = doc.get("updated_at") or published
     author = doc.get("author_name") or SITE_NAME
+    author_ld = {"@type": "Person", "name": doc["author_name"]} if doc.get("author_name") else {"@type": "Organization", "name": SITE_NAME, "url": calc_url}
     ld = {
         "@context": "https://schema.org",
         "@type": schema_type(doc),
@@ -65,7 +66,7 @@ def build_seo(doc: dict, calc_url: str) -> dict:
         "description": desc,
         "datePublished": published,
         "dateModified": modified,
-        "author": {"@type": "Person", "name": author},
+        "author": author_ld,
         "publisher": {"@type": "Organization", "name": SITE_NAME, "url": calc_url},
         "mainEntityOfPage": {"@type": "WebPage", "@id": canonical},
         "url": canonical,

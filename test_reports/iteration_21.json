@@ -1,0 +1,48 @@
+{
+  "summary": "Tested the Magazzino move and the News SEO work, backend and frontend. Backend: new file test_iter21_news_seo.py, 16/16 pytest cases pass. Covered: SEO fields persist and get trimmed; canonical URL rejected with 400 for shop, http, relative, calcolatore...evil.com and other domains; invalid schema_type gives 400; fallbacks work (meta title from title, description from content, ALT from title, NewsArticle for non-Guide, Article for Guide); slug change gives 301 on /api/public/news and on /api/seo/render to https://calcolatore.../news/<new>; another news cannot take an old slug; reverting the slug works; prerender HTML has one title, the description, canonical, og/twitter tags, ld+json, and the article, figure ALT and caption inside #root; drafts and unknown slugs give 404 with noindex; /news returns CollectionPage; shop.* and listino.* Host headers give 301; sitemap includes only calcolatore news URLs with image:image, excludes drafts, drops deleted news; the shop-host sitemap has no news; robots has the new rules; news-cover returns the PNG bytes, 404 for drafts and bad ids. Frontend (Playwright, desktop): Magazzino nav and its 3 tabs work; filaments (Assegna codici, Tacita avviso visible) and accessories render inside it; Cricut materials create/edit/delete work in /warehouse/materials and the new material appears in the /cricut/calculator material select; /print3d tabs are only Preventivi and Calcolatore; Cricut tabs are Preventivi/Macchine/Consumabili; all 5 old URLs redirect correctly. Admin news dialog: slug is generated from the title, stays fixed once edited by hand, and regenerate works; counters, keyword checks and the Google preview update live; a non-calcolatore canonical shows an error toast and keeps the dialog open; create works. Public /news/<old-slug> moves to the new slug in the SPA; the cover img has the right alt and title; the caption renders; head has canonical, og, twitter and Article JSON-LD. CRITICAL bug: opening an existing news with Modifica and saving deletes its content.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "DELETE /api/admin/news/{nid}", "issue": "No ObjectId.is_valid check, so an invalid id gives 500 instead of 404. It also returns success when the news does not exist."},
+      {"endpoint": "news_seo.build_seo", "issue": "When author_name is empty, JSON-LD author is {@type: Person, name: 'Artes&Tramas 3D'}. It should be an Organization, or use the real user name."},
+      {"endpoint": "GET /api/sitemap.xml (calcolatore host)", "issue": "Still lists shop.artestramas3d.it home, listino and product URLs in the calcolatore sitemap. A sitemap should only list URLs from its own host unless both are verified in Search Console. The news URLs are correct."},
+      {"endpoint": "_check_news_seo / canonical", "issue": "A custom canonical_url is not updated when the slug changes, so it can go stale and point to the old URL, which is then a 301."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "AdminNewsTab openEdit", "issue": "DATA LOSS: GET /api/admin/news returns items without content_html (include_content=False). openEdit fills the form from that list item, so the editor opens empty, and Save sends content_html:'' which wipes the article. Reproduced: set content via API, opened Modifica, changed the slug, saved; public content_html became ''. This also breaks 'existing old news open & save fine'. This bug existed before this change, but saving SEO fields now triggers it. Fix: in openEdit fetch the full news (add GET /api/admin/news/{id}), or have the list return content, or skip content_html in the payload when it was not loaded.", "selector": "[data-testid^=admin-news-] button (edit)", "priority": "CRITICAL"},
+      {"component": "AdminNewsTab cards", "issue": "The Edit and Delete icon buttons have no data-testid and are opacity-0 until hover, so they cannot be found on touch devices.", "selector": "[data-testid^=admin-news-] button", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "SPA /news/<slug> head", "issue": "The static index.html has 2 meta description tags and og:type=website, og:site_name and og:locale. Helmet does not remove them, so the client-rendered DOM has 3 descriptions and both og:type website and article. The prerender is clean, so this only affects JS-rendering crawlers and SPA navigation. Remove the duplicate description at index.html line 7 and mark the static tags data-rh or drop them.", "affected_selectors": ["head meta[name=description]", "head meta[property='og:type']"]},
+      {"flow": "og:title consistency", "issue": "In the SPA, og:title and twitter:title include the ' · Artes&Tramas 3D' suffix. In the prerender they are the plain title.", "affected_selectors": ["meta[property='og:title']"]}
+    ],
+    "design_issues": [
+      {"screen": "/news/<slug>", "issues": ["The cover caption renders under the H1 title, far from the full-width hero cover image, so it does not read as an image caption. Put it under the image, as the prerender's figure/figcaption does."]},
+      {"screen": "/warehouse header", "issues": ["The Magazzino icon tile uses an emerald/teal gradient while the rest of the app uses the orange primary color. Minor inconsistency."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter21_news_seo.py", "/app/test_reports/pytest/pytest_iter21.xml"],
+  "action_items": [
+    "CRITICAL: fix the admin news edit wiping content_html. Load the full news, including content, when opening Modifica, or never send an unloaded content_html.",
+    "Remove the duplicate static meta description and og:type=website from public/index.html, or make Helmet override them, so news pages have a single set of tags in the SPA.",
+    "Move the news cover caption under the cover image.",
+    "DELETE /api/admin/news/{nid}: validate the ObjectId and return 404 when missing.",
+    "JSON-LD author: use an Organization when author_name is empty.",
+    "Optional: keep shop URLs out of the calcolatore-host sitemap; warn or clear a custom canonical when the slug changes."
+  ],
+  "critical_code_review_comments": [
+    "admin_list_news strips content_html, but AdminNewsTab.openEdit relies on the list item. This is the root cause of the content data loss.",
+    "server.py is 5400+ lines. The news, SEO and sitemap code should be moved to its own router module.",
+    "nginx.conf location regex for /news passes $uri to seo/render. 404 and 301 pass through and 5xx falls back to the SPA, which is good. Production needs SEO_INDEX_URL to point at the built index.html (in preview it is localhost:3000).",
+    "_spa_index cache is per-process with a 60s TTL. That is fine, but if SEO_INDEX_URL is unreachable every news prerender returns 500 and nginx falls back to the SPA."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter21_news_seo.py"],
+  "success_rate": {"backend": "100% (16/16)", "frontend": "~90% (one critical edit data-loss bug)"},
+  "seed_data_creation": "Created TEST_ news (cleaned up by the pytest fixture, plus TEST_UI news 6b329618... deleted by id) and the Cricut material TEST_Vinile WH (deleted via UI). Deleted E1's test news 6b3294c0345b1f0226e6f1d1 as requested. Only 'Benvenuti nella nostra sezione notizie!' remains, untouched. The real filament mute state was not touched.",
+  "retest_needed": true,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run: cd /app/backend && REACT_APP_BACKEND_URL=<url> TEST_USER_EMAIL=testuser@example.com TEST_USER_PASSWORD=password123 pytest tests/test_iter21_news_seo.py -p no:xdist -o addopts=''. UI: click cookie-reject-all, login, /admin > admin-group-content > tab-news. The edit button is the first button in [data-testid=admin-news-<id>] after hover. To retest the data-loss fix: put content via API, open Modifica, check the editor shows it, save, check the content is still there.",
+  "rca of the issue": "Reproduction: PUT content_html on a news, open /admin > Notizie > Modifica; the editor is empty. Change any field and click Aggiorna; GET /api/public/news/<slug> now has content_html ''. Cause: admin_list_news uses _serialize_news(include_content=False), so content_html is missing; openEdit does setForm({...emptyNews, ...n}) and gets content_html ''; updateNews sends content_html '' (not None), so the backend $set wipes it."
+}
