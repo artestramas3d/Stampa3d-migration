@@ -1,0 +1,43 @@
+{
+  "summary": "Tested the filament warehouse code (codice articolo/SKU) feature end to end. Backend: 16 new pytest cases in test_filament_codes.py, 14 pass. The 2 failures are real gaps in edge cases: the bulk save is not atomic, and single purchases behave differently from bulk when the codes conflict. Regression: test_filament_variants.py and test_variant_single_purchase.py pass after one outdated assertion was updated. UI (Playwright, desktop): Filamenti add with code, uppercase badge, duplicate and invalid code toasts (after a frontend fix). Acquisto Multiplo: code datalist, auto-fill of all fields including price = last price, '+ esist.' badge, Enter focuses the next row's Codice cell, merge plus creation of a new coded filament. Nuovo Acquisto: code auto-fills, grams = weight x qty, price = last price x qty, and the save merges into the coded filament even when the brand typed is different. All test data was deleted.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/filaments/bulk", "issue": "Not atomic. Rows are written one by one, and validation (_norm_code, duplicate code, 'ha gia' il codice') runs inside the loop. If row N fails with 400, rows 1..N-1 (filaments + purchases) are already saved. The user then fixes the error and saves again, so those rows are added twice (grams doubled). Fix: check/normalize every row and code first (also duplicate codes within the payload), then write."},
+      {"endpoint": "POST /api/purchases", "issue": "Behaves differently from bulk. If the code is not found but the attribute match finds a filament that already has a DIFFERENT code, the purchase silently merges into it and the new code is dropped (200, grams added). Bulk returns 400 in the same case."},
+      {"endpoint": "POST /api/purchases", "issue": "When it merges into an existing filament (by code or attributes), it only increments remaining_grams and sets last_spool_price. cost_per_gram/spool_price are not recomputed as a weighted average the way bulk does it. The purchase record also keeps the typed brand/color instead of the filament's canonical values (bulk uses canonical ones). The attribute match is case-sensitive here but case-insensitive in bulk."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "FilamentsPage/PurchasesPage handleSubmit", "issue": "FIXED by testing agent: catch always showed the generic 'Errore nel salvataggio', so the backend message (\"Codice X gia' usato da ...\", 'Codice non valido') was never shown. It now shows err.response.data.detail when it is a string. Checked in the UI.", "selector": "[data-testid=save-filament-btn]", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "Nuovo Acquisto with code", "issue": "The inventory hint uses the attribute-based matchingFilament. If the user types a code and then edits the brand or color, it shows 'Verra' creato un nuovo filamento', but the backend merges into the coded filament. The hint should check findByCode(filaments, formData.code) first.", "affected_selectors": ["[data-testid=purchase-code-input]"]}
+    ],
+    "design_issues": [
+      {"screen": "FilamentCodeInput", "issues": ["onMatch fires on every keystroke: if code 'BL1' exists, typing 'BL10501' fills the row with BL1's data while you type and the row stays filled after the match is lost", "Spaces before/after the code are kept in the input (trimmed only on the backend)", "Nuovo Acquisto form inputs (brand/color/qty/price/grams/submit) have no data-testid"]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_filament_codes.py", "/app/test_reports/pytest/pytest_filament_codes.xml"],
+  "action_items": [
+    "Make /api/filaments/bulk validate every row (code format, code conflicts, duplicate codes in the payload) before writing anything",
+    "POST /api/purchases: return 400 like bulk when the attribute-matched filament has a different code; apply the weighted-average cost_per_gram on merge; store canonical names on the purchase",
+    "Purchases dialog: base the 'Filamento esistente trovato' hint on the code match first",
+    "Optional: FilamentCodeInput should only fill fields on an exact match from the datalist or on blur, not on partial prefixes",
+    "Add data-testids to the Nuovo Acquisto form inputs"
+  ],
+  "critical_code_review_comments": [
+    "bulk_purchase_filaments: _check_code_free in the existing-branch runs after earlier rows were written (partial-commit risk)",
+    "create_purchase with filament_id: ObjectId(purchase.filament_id) is not validated, so an invalid id gives 500 (older code)",
+    "delete_purchase does not reverse grams on the filament, and deleting a filament leaves its purchases (older code; be aware for cleanup)",
+    "server.py is 5200+ lines and should be split into routers"
+  ],
+  "updated_files": ["/app/frontend/src/pages/FilamentsPage.js", "/app/frontend/src/pages/PurchasesPage.js", "/app/backend/tests/test_filament_codes.py", "/app/backend/tests/test_filament_variants.py (assertion updated: merged bulk purchases now store the canonical variant 'Silk')"],
+  "success_rate": {"backend": "87.5% (14/16; 2 failures are edge-case gaps)", "frontend": "100% of the requested flows after the toast fix"},
+  "test_credentials": "testuser@example.com / password123. test_bulk_purchase_presets.py needs TEST_OWNER_EMAIL/TEST_OWNER_PASSWORD env vars, which are not available, so it was not run.",
+  "seed_data_creation": "None kept. Everything created (TEST_Brand_<tag>, TEST_UIBrand filaments, 2011 purchases) was deleted.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: REACT_APP_BACKEND_URL=... TEST_USER_EMAIL=testuser@example.com TEST_USER_PASSWORD=password123 pytest tests/test_filament_codes.py -p no:xdist -o addopts=''. The tests send an Origin header (CSRF). In the UI, click the cookie banner's 'Solo Necessari' first, otherwise it blocks the dialog buttons. The filament 'TEST_Brand / TEST_Black' (created 2026-05-08) is pre-existing and was not created by this run."
+}

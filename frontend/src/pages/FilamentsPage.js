@@ -74,7 +74,8 @@ export default function FilamentsPage() {
       setFormData(defaultFilament);
       loadFilaments();
     } catch (err) {
-      toast.error('Errore nel salvataggio');
+      const detail = err.response?.data?.detail;
+      toast.error(typeof detail === 'string' ? detail : 'Errore nel salvataggio');
     }
   };
 

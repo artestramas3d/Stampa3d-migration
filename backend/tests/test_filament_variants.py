@@ -95,7 +95,8 @@ class TestBulkVariant:
         ps = [p for p in s.get(f"{BASE_URL}/api/purchases").json() if TAG in (p.get("brand") or "")]
         variants = sorted(p["variant"] for p in ps)
         assert len(ps) == 5
-        assert variants == ["", "", "Matte", "Silk", "silk"]
+        # merged bulk rows now store the existing filament's canonical names ("silk" -> "Silk")
+        assert variants == ["", "", "Matte", "Silk", "Silk"]
 
     def test_legacy_purchases_have_variant_key(self, s):
         ps = s.get(f"{BASE_URL}/api/purchases").json()

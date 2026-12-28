@@ -16,7 +16,7 @@ import { FilamentColorDot } from '../components/FilamentColorDot';
 import { DecimalInput } from '../components/DecimalInput';
 import { filamentName, variantOptions, finishForVariant } from '../lib/filamentVariants';
 import { VariantInput } from '../components/VariantInput';
-import { FilamentCodeInput } from '../components/FilamentCodeInput';
+import { FilamentCodeInput, findByCode } from '../components/FilamentCodeInput';
 
 const MATERIAL_TYPES = ['PLA', 'PETG', 'ABS', 'TPU', 'ASA', 'Nylon', 'PLA+', 'PETG-CF', 'Altro'];
 
@@ -82,7 +82,8 @@ export default function PurchasesPage() {
       setLinkToExisting(false);
       loadData();
     } catch (err) {
-      toast.error('Errore nel salvataggio');
+      const detail = err.response?.data?.detail;
+      toast.error(typeof detail === 'string' ? detail : 'Errore nel salvataggio');
     }
   };
 
@@ -102,7 +103,7 @@ export default function PurchasesPage() {
   };
 
   // Find existing filament with same material/brand/color
-  const matchingFilament = filaments.find(f => 
+  const matchingFilament = findByCode(filaments, formData.code) || filaments.find(f => 
     f.material_type === formData.material_type &&
     (f.variant || '').toLowerCase() === formData.variant.trim().toLowerCase() &&
     f.brand === formData.brand &&

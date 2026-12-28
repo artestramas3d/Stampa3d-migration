@@ -223,6 +223,10 @@ App web calcolatore costi stampa 3D per maker. Traccia costi, materiali, vendite
 - Vedi /app/SECURITY_REPORT.md: sessioni revocabili + refresh (15min/7gg), rate limit Mongo 5/15min, policy password 15+ con HIBP, Argon2id con migrazione, CSRF Origin check, sanitizzazione news (nh3), limiti .3mf + defusedxml, JWT_SECRET obbligatoria, ENVIRONMENT, .env.example, credenziali rimosse da test/seed
 - Manuale per l'utente: ruotare password admin + JWT_SECRET, header nginx, env produzione, Save to GitHub su ramo security-hardening
 
+## 2026-12 — Codice articolo filamenti (DONE, tested iteration_19 + fix verificati con pytest 31/31)
+- Campo code unico per utente; autocompilazione in Acquisto Multiplo e Nuovo Acquisto (prezzo = ultimo pagato, modificabile)
+- Acquisto Multiplo validato prima di scrivere; acquisto singolo con media ponderata e valori canonici
+
 ## Backlog
 - P2: Stripe marketplace digitale; Telegram bot admin
 - P3: refactor server.py e AdminPanelPage.js; cookie banner sopra i dialog (z-index globale)

@@ -1,5 +1,12 @@
 # Changelog — Artes&Tramas3D
 
+## [Codice articolo filamenti] — dicembre 2026
+- Campo `code` sui filamenti (maiuscolo, unico per utente, max 40 caratteri), badge nella scheda.
+- Acquisto Multiplo e Nuovo Acquisto: inserendo un codice esistente si compilano materiale, variante, marca, colore, effetto e peso; prezzo proposto = ultimo prezzo pagato (`last_spool_price`), modificabile.
+- Acquisto Multiplo: validazione di tutte le righe prima di salvare (un errore non salva righe a meta').
+- Nuovo Acquisto singolo allineato al multiplo: abbinamento senza distinzione maiuscole, costo medio ponderato, valori canonici del filamento nel record d'acquisto, errore se il codice e' in conflitto.
+- Test: `backend/tests/test_filament_codes.py` (16 casi).
+
 ## [Correzione] — novembre 2026
 - Statistiche: aggiunti i riquadri "Incassato" e "Da incassare" in alto (con confronto col periodo precedente), oltre alla scheda dettagliata già presente.
 - Build Docker del backend: rimosso `emergentintegrations` da `requirements.txt` (pacchetto non pubblico e non usato dal codice, finito per errore nel `pip freeze` della Fase 1). Verificato che tutte le dipendenze si installano da PyPI con Python 3.11.
