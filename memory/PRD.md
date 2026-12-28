@@ -234,3 +234,8 @@ App web calcolatore costi stampa 3D per maker. Traccia costi, materiali, vendite
 ## Update 2026-12-28
 - DONE: news unread dot, low-stock mute (auto-reset on restock), news HTML editor mode + preview, bulk code assignment dialog, code search (Filaments page + Calculator combobox), user log docs/LOG_NOVITA_MAGAZZINO_CODICI.(md|html). Tested: iteration_20 (backend 100%, frontend 100%), typography styling fix verified by screenshot.
 - Backlog: category sales-count live refresh in Settings; Phase 1 manual prod actions; Phases 2–7 only on explicit approval.
+
+## Update 2026-12-28 (2)
+- DONE: Magazzino menu (/warehouse), News SEO completa (prerender, OG/Twitter, JSON-LD, sitemap/robots, 301 slug, shop→calc 301), fix perdita contenuto in modifica notizia. Tests: iteration_21/22 + backend/tests/test_iter21_news_seo.py, test_iter22_news_fixes.py (need env TEST_USER_EMAIL/TEST_USER_PASSWORD).
+- Prod requirement: add SEO_INDEX_URL=http://frontend:80/index.html to backend/.env; rebuild frontend+backend.
+- Known minor (pre-existing): /admin Utenti tab overflows horizontally at 390px.

@@ -45,3 +45,13 @@ Dettagli completi in `SECURITY_REPORT.md`.
 - "Assegna codici": tabella per assegnare in blocco i codici ai filamenti esistenti, con generatore automatico (`PUT /api/filaments/codes`).
 - Ricerca per codice nella pagina Filamenti e menu filamenti con ricerca nel Calcolatore (FilamentPicker).
 - Log utenti: `docs/LOG_NOVITA_MAGAZZINO_CODICI.md` e `.html` (pronto da incollare come notizia).
+
+## 2026-12-28 — Magazzino + SEO Notizie
+- Nuova voce menu "Magazzino" (/warehouse): Filamenti, Accessori, Materiali taglio (Cricut). Vecchi URL con redirect.
+- Notizie: ALT/titolo/didascalia copertina; pannello SEO (meta title/description con contatori, slug auto/modificabile, parola chiave con verifiche, URL canonico, tipo Article/NewsArticle, anteprima Google).
+- Open Graph + Twitter Card + JSON-LD (autore, date, immagine) con URL canonici su calcolatore.artestramas3d.it.
+- Prerender lato server: `GET /api/seo/render` (backend/news_seo.py), usato da `frontend/nginx.conf` per /news e /news/<slug>; /sitemap.xml e /robots.txt instradati al backend con fallback statico.
+- Sitemap: notizie solo su dominio calcolatore + image sitemap; shop sitemap solo URL shop. Robots aggiornato.
+- Cambio slug: redirect 301 dal vecchio URL; shop/listino /news → 301 al calcolatore.
+- FIX CRITICO: la modifica di una notizia esistente svuotava il contenuto (il form usava la lista senza testo). Ora carica la notizia completa (`GET /api/admin/news/{id}`).
+- Nuova variabile backend: `SEO_INDEX_URL=http://frontend:80/index.html`.

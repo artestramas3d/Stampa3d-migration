@@ -174,7 +174,7 @@ export default function AdminNewsTab() {
                   <Input value={form.cover_image_title} onChange={e => setForm(f => ({ ...f, cover_image_title: e.target.value }))} placeholder={form.title} data-testid="news-cover-title" />
                 </div>
                 <div className="sm:col-span-2 space-y-1">
-                  <Label className="text-[11px]">Didascalia (facoltativa, mostrata sotto l'immagine)</Label>
+                  <Label className="text-[11px]">Didascalia (facoltativa, mostrata sull'immagine di copertina)</Label>
                   <Input value={form.cover_image_caption} onChange={e => setForm(f => ({ ...f, cover_image_caption: e.target.value }))} data-testid="news-cover-caption" />
                 </div>
               </div>

@@ -6,7 +6,7 @@ import re
 SITE_NAME = "Artes&Tramas 3D"
 ARTICLE_CATEGORIES = {"guide", "guida", "tutorial"}
 _STRIP_HEAD = [
-    r"<title>.*?</title>",
+    r"<title[^>]*>.*?</title>",
     r"<meta[^>]*\sname=\"description\"[^>]*>",
     r"<meta[^>]*\sname=\"robots\"[^>]*>",
     r"<meta[^>]*\sproperty=\"og:[^\"]*\"[^>]*>",

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Helmet } from 'react-helmet-async';
 
 /**
@@ -31,6 +32,8 @@ export function SeoHead({
     canonical = window.location.origin + window.location.pathname;
   }
   const cleanDesc = (description || '').slice(0, 300);
+  // I tag statici/prerender (data-rh) vengono sostituiti da quelli della pagina
+  useEffect(() => { document.querySelectorAll('head [data-rh="true"]').forEach(el => el.remove()); }, []);
 
   return (
     <Helmet prioritizeSeoTags>

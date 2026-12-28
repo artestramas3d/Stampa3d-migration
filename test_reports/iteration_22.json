@@ -1,0 +1,32 @@
+{
+  "summary": "Retested the iter21 fixes. Backend: new test_iter22_news_fixes.py plus the iter21 regression suite give 23 passed and 1 skipped. The skipped test is the shop-host sitemap, which cannot be reached through the public ingress (403); I checked it on localhost:8001 with Host: shop.* instead and it lists the shop home, listino and products and no news. Verified: GET /api/admin/news/{id} returns the full content_html and gives 404 for invalid or missing ids and 401/403 without auth. DELETE gives 404 for invalid or missing ids and for a second delete. JSON-LD author is Organization when the author name is empty and Person otherwise. The calcolatore-host sitemap no longer lists any shop.* URL. canonical_url follows the slug when it equals the old default URL, also when it is sent together with the slug change; a custom canonical is left alone. Frontend: CRITICAL data-loss fix VERIFIED. Modifica opens the editor with the existing content; changing the meta title and slug and saving keeps content_html intact in the public API, and the SEO title and canonical are updated. The news-edit/news-delete testids exist and are visible on mobile (opacity 1 at 390px). The cover caption is overlaid top-right on the hero image. html lang=it. og:title and twitter:title are the plain title while <title> keeps the suffix. NOT FIXED: SPA head still has duplicate tags. Magazzino regression is OK: tabs and redirects work and the icon tile is now orange.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "AdminPanelPage mobile (Utenti tab default)", "issue": "On first load at 390px document scrollWidth was 1082, so the page scrolls sideways (stat cards and subtitle are cut off). After switching to the Notizie tab the width was 390. Likely the users table or chart. Pre-existing and minor.", "selector": "/admin @390px", "priority": "LOW"}
+    ],
+    "integration_issues": [
+      {"flow": "SPA /news/<slug> head", "issue": "NOT FIXED. After client render there are still 2 meta description tags (the static index.html one plus the article one), og:type has both 'website' and 'article', and og:site_name and og:locale appear 2 times each. The same happens on /news, where og:type 'website' is duplicated. RCA: react-helmet-async v3 with React 19 uses React19Dispatcher, which renders native <meta> elements that React 19 hoists into <head>. It never removes existing tags, so marking the static tags data-rh=\"true\" has no effect. That trick only worked with the legacy Helmet dispatcher.", "affected_selectors": ["head meta[name=description]", "head meta[property='og:type']", "head meta[property='og:site_name']", "head meta[property='og:locale']"]}
+    ],
+    "design_issues": [
+      {"screen": "AdminNewsTab dialog", "issues": ["The caption field label still says 'mostrata sotto l'immagine', but the caption is now overlaid top-right on the hero. Update the label text."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_iter22_news_fixes.py", "/app/backend/tests/test_iter21_news_seo.py", "/app/test_reports/pytest/pytest_iter22.xml"],
+  "action_items": [
+    "Fix the duplicate SPA head tags. Remove the static <meta name=description>, og:type, og:site_name and og:locale from public/index.html; crawlers get the prerender, and SeoHead already emits them. If pages without SeoHead need defaults, add a default SeoHead in App, or remove the static tags in a SeoHead mount effect (document.querySelectorAll('meta[data-rh=\"true\"]').forEach(m=>m.remove())). Do not rely on data-rh under React 19.",
+    "Update the caption label text in AdminNewsTab to match the overlay position.",
+    "Optional: fix the horizontal overflow of /admin on mobile on the Utenti tab."
+  ],
+  "critical_code_review_comments": [
+    "The AdminNewsTab save sends the whole form object (id, seo, views, created_at, ...) to PUT. It works because Pydantic ignores extra fields, but it is fragile. Consider sending only the editable fields.",
+    "server.py is still about 5445 lines. The news, SEO and sitemap code should go into its own router."
+  ],
+  "updated_files": ["/app/backend/tests/test_iter22_news_fixes.py"],
+  "success_rate": {"backend": "100% (23/23, 1 skipped due to ingress Host override, verified on localhost instead)", "frontend": "~90% (duplicate head tags still present)"},
+  "seed_data_creation": "Created TEST_ news through the pytest fixture (cleaned up by id) and the TEST_UI Iter22 Articolo news 6b329717f6b80e461e94f9f5 (deleted by id). Only 'Benvenuti nella nostra sezione notizie!' remains, untouched.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && REACT_APP_BACKEND_URL=<url> TEST_USER_EMAIL=testuser@example.com TEST_USER_PASSWORD=password123 pytest tests/test_iter22_news_fixes.py tests/test_iter21_news_seo.py -p no:xdist -o addopts=''. Check the SPA head with page.evaluate counting meta[name=description] and og:type on /news/<slug> after 3s. On mobile, the admin news tab is reached via the 'Menu' button and then the 'Notizie & Blog' text.",
+  "rca of the issue": "Duplicate meta tags: index.html static tags plus react-helmet-async@3 in React 19 mode (lib/index.js React19Dispatcher). That dispatcher only creates <meta> elements and manages html/body attributes; it does not clear data-rh tags."
+}
