@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useLang } from '../context/LangContext';
 import { SeoHead } from './SeoHead';
-import { getActiveBanners, resendVerification, getSiteSettings } from '../lib/api';
+import { getActiveBanners, resendVerification, getSiteSettings, getNewsUnread } from '../lib/api';
 import { Button } from './ui/button';
 import { Sheet, SheetContent, SheetTrigger } from './ui/sheet';
 import { 
@@ -31,6 +31,14 @@ function Sidebar({ onNavigate, banners, siteSettings }) {
   const { theme, toggleTheme } = useTheme();
   const { t } = useLang();
   const navigate = useNavigate();
+  const [unreadNews, setUnreadNews] = useState(0);
+
+  useEffect(() => {
+    const load = () => getNewsUnread().then(d => setUnreadNews(d.count)).catch(() => {});
+    load();
+    window.addEventListener('news-read', load);
+    return () => window.removeEventListener('news-read', load);
+  }, [location.pathname]);
 
   const navItems = [
     { path: '/', label: t('dashboard'), icon: LayoutDashboard },
@@ -77,6 +85,14 @@ function Sidebar({ onNavigate, banners, siteSettings }) {
             >
               <Icon className="w-4 h-4" />
               <span>{item.label}</span>
+              {item.path === '/news' && unreadNews > 0 && (
+                <span className="ml-auto flex items-center gap-1" data-testid="news-unread-dot" title={`${unreadNews} notizie da leggere`}>
+                  <span className="relative flex w-2.5 h-2.5">
+                    <span className="absolute inline-flex w-full h-full rounded-full bg-primary opacity-75 animate-ping" />
+                    <span className="relative inline-flex w-2.5 h-2.5 rounded-full bg-primary" />
+                  </span>
+                </span>
+              )}
             </Link>
           );
         })}

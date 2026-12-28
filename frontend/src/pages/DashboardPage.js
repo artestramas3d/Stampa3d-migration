@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
 import { filamentName } from '../lib/filamentVariants';
-import { getDashboardStats } from '../lib/api';
+import { getDashboardStats, muteLowStock } from '../lib/api';
+import { BellOff } from 'lucide-react';
+import { toast } from 'sonner';
 import { Link } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Skeleton } from '../components/ui/skeleton';
@@ -103,7 +105,13 @@ export default function DashboardPage() {
                 <div className="flex items-start gap-2">
                   <Cylinder className="w-4 h-4 mt-0.5 text-red-400" />
                   <div>
-                    <span className="font-semibold">Filamenti sotto 200g:</span>
+                    <div className="flex items-center gap-3 flex-wrap">
+                      <span className="font-semibold">Filamenti sotto 200g:</span>
+                      <Button size="sm" variant="outline" className="h-6 text-xs border-red-500/40" data-testid="dashboard-mute-low-stock"
+                        onClick={async () => { await muteLowStock(true, stats.low_stock_filaments.map(f => f.id)); toast.success('Avviso tacitato fino al prossimo rifornimento'); loadStats(); }}>
+                        <BellOff className="w-3 h-3 mr-1" />Tacita
+                      </Button>
+                    </div>
                     <ul className="mt-1 space-y-0.5">
                       {stats.low_stock_filaments.map(f => (
                         <li key={f.id} className="font-mono text-sm">

@@ -563,9 +563,53 @@ async def get_filaments(current_user: dict = Depends(get_current_user)):
             "last_spool_price": doc.get("last_spool_price", doc.get("spool_price", 0)),
             "notes": doc.get("notes", ""),
             "remaining_grams": remaining,
-            "low_stock": remaining < 200
+            "low_stock": remaining < 200,
+            "low_stock_muted": bool(doc.get("low_stock_muted", False))
         })
     return result
+
+class FilamentMute(BaseModel):
+    muted: bool
+    ids: List[str] = []
+
+@api_router.post("/filaments/mute-low-stock")
+async def mute_low_stock(body: FilamentMute, current_user: dict = Depends(get_current_user)):
+    q = {"user_id": current_user["id"]}
+    if body.ids:
+        q["_id"] = {"$in": [ObjectId(i) for i in body.ids if ObjectId.is_valid(i)]}
+    res = await db.filaments.update_many(q, {"$set": {"low_stock_muted": body.muted}})
+    return {"updated": res.modified_count}
+
+class FilamentCodeItem(BaseModel):
+    id: str
+    code: str = ""
+
+class FilamentCodesBulk(BaseModel):
+    items: List[FilamentCodeItem]
+
+@api_router.put("/filaments/codes")
+async def bulk_set_codes(body: FilamentCodesBulk, current_user: dict = Depends(get_current_user)):
+    uid = current_user["id"]
+    final = {}
+    async for d in db.filaments.find({"user_id": uid}, {"code": 1, "material_type": 1, "color": 1}):
+        final[str(d["_id"])] = d
+    changes = {}
+    for it in body.items:
+        if it.id not in final:
+            raise HTTPException(status_code=404, detail="Filamento non trovato")
+        changes[it.id] = _norm_code(it.code)
+    owners = {}
+    for fid, d in final.items():
+        c = changes.get(fid, d.get("code") or "")
+        if not c:
+            continue
+        if c in owners:
+            o = final[owners[c]]
+            raise HTTPException(status_code=400, detail=f"Codice {c} assegnato due volte ({o.get('material_type', '')} {o.get('color', '')} e {d.get('material_type', '')} {d.get('color', '')})")
+        owners[c] = fid
+    for fid, c in changes.items():
+        await db.filaments.update_one({"_id": ObjectId(fid), "user_id": uid}, {"$set": {"code": c}})
+    return {"updated": len(changes)}
 
 def _norm_code(code: Optional[str]) -> str:
     code = (code or "").strip().upper()
@@ -607,7 +651,8 @@ async def _merge_purchase_into(existing: dict, grams: float, spool_price: float,
     avg_cpg = (old_rem * existing.get("cost_per_gram", 0) + grams * new_cpg) / (old_rem + grams) if (old_rem + grams) > 0 else new_cpg
     spool_w = existing.get("spool_weight_g") or spool_weight
     upd = {"remaining_grams": old_rem + grams, "cost_per_gram": avg_cpg,
-           "spool_price": round(avg_cpg * spool_w, 2), "last_spool_price": round(spool_price, 2)}
+           "spool_price": round(avg_cpg * spool_w, 2), "last_spool_price": round(spool_price, 2),
+           "low_stock_muted": False}
     if code and not existing.get("code"):
         upd["code"] = code
     await db.filaments.update_one({"_id": existing["_id"]}, {"$set": upd})
@@ -905,7 +950,7 @@ async def create_purchase(purchase: PurchaseCreate, current_user: dict = Depends
             # Update existing filament - add grams
             await db.filaments.update_one(
                 {"_id": ObjectId(purchase.filament_id), "user_id": current_user["id"]},
-                {"$inc": {"remaining_grams": purchase.grams_total}}
+                {"$inc": {"remaining_grams": purchase.grams_total}, "$set": {"low_stock_muted": False}}
             )
             filament_id = purchase.filament_id
         else:
@@ -2301,7 +2346,7 @@ async def get_dashboard_stats(current_user: dict = Depends(get_current_user)):
     low_stock_filaments = []
     for f in filaments:
         remaining = f.get("remaining_grams", f.get("spool_weight_g", 0))
-        if remaining < 200:
+        if remaining < 200 and not f.get("low_stock_muted"):
             low_stock_filaments.append({
                 "id": str(f["_id"]),
                 "material_type": f.get("material_type", ""),
@@ -3435,6 +3480,8 @@ async def create_news(n: NewsCreate, current_user: dict = Depends(_news_require_
     doc["views"] = 0
     doc["created_at"] = now
     doc["updated_at"] = now
+    if doc.get("is_published"):
+        doc["published_at"] = now
     res = await db.news.insert_one(doc)
     doc["_id"] = res.inserted_id
     return _serialize_news(doc)
@@ -3447,6 +3494,10 @@ async def update_news(nid: str, n: NewsUpdate, current_user: dict = Depends(_new
     if "title" in upd and not upd.get("slug"):
         upd["slug"] = _slugify(upd["title"])
     upd["updated_at"] = datetime.now(timezone.utc).isoformat()
+    if upd.get("is_published"):
+        old = await db.news.find_one({"_id": ObjectId(nid)}, {"is_published": 1})
+        if old and not old.get("is_published"):
+            upd["published_at"] = upd["updated_at"]
     await db.news.update_one({"_id": ObjectId(nid)}, {"$set": upd})
     d = await db.news.find_one({"_id": ObjectId(nid)})
     return _serialize_news(d)
@@ -3477,6 +3528,28 @@ async def public_news_detail(slug: str):
     await db.news.update_one({"_id": d["_id"]}, {"$inc": {"views": 1}})
     d["views"] = int(d.get("views", 0)) + 1
     return _serialize_news(d)
+
+@api_router.get("/news/unread")
+async def news_unread(current_user: dict = Depends(get_current_user)):
+    u = await db.users.find_one({"_id": ObjectId(current_user["id"])}, {"news_seen_since": 1, "news_read_ids": 1}) or {}
+    since = u.get("news_seen_since")
+    if not since:
+        since = datetime.now(timezone.utc).isoformat()
+        await db.users.update_one({"_id": ObjectId(current_user["id"])}, {"$set": {"news_seen_since": since}})
+    read = set(u.get("news_read_ids") or [])
+    ids = []
+    async for d in db.news.find({"is_published": True}, {"published_at": 1, "created_at": 1}):
+        nid = str(d["_id"])
+        if (d.get("published_at") or d.get("created_at") or "") > since and nid not in read:
+            ids.append(nid)
+    return {"count": len(ids), "ids": ids}
+
+@api_router.post("/news/{nid}/read")
+async def news_mark_read(nid: str, current_user: dict = Depends(get_current_user)):
+    if not ObjectId.is_valid(nid):
+        raise HTTPException(status_code=404, detail="Notizia non trovata")
+    await db.users.update_one({"_id": ObjectId(current_user["id"])}, {"$addToSet": {"news_read_ids": nid}})
+    return {"ok": True}
 
 @api_router.get("/public/news-categories")
 async def public_news_categories():

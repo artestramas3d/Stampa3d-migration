@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { getPublicNewsDetail } from '../lib/api';
+import { getPublicNewsDetail, markNewsRead } from '../lib/api';
 import { Newspaper, ArrowLeft, Calendar, Eye, Home, Share2 } from 'lucide-react';
 import { SeoHead } from '../components/SeoHead';
+import { NEWS_PROSE } from '../components/NewsContentEditor';
 import { toast } from 'sonner';
 
 export default function NewsDetailPage() {
@@ -13,7 +14,10 @@ export default function NewsDetailPage() {
 
   useEffect(() => {
     setLoading(true);
-    getPublicNewsDetail(slug).then(setN).catch(() => setNotFound(true)).finally(() => setLoading(false));
+    getPublicNewsDetail(slug).then(d => {
+      setN(d);
+      if (document.cookie.includes('has_session=')) markNewsRead(d.id).then(() => window.dispatchEvent(new Event('news-read'))).catch(() => {});
+    }).catch(() => setNotFound(true)).finally(() => setLoading(false));
   }, [slug]);
 
   if (loading) return <div className="min-h-screen flex items-center justify-center bg-[#fafafa]"><p className="text-gray-400">Caricamento...</p></div>;
@@ -88,7 +92,7 @@ export default function NewsDetailPage() {
           </div>
 
           <div
-            className="prose prose-sm sm:prose-base max-w-none prose-headings:font-heading prose-a:text-orange-500 [&_*]:!text-gray-800 [&_h1]:!text-gray-900 [&_h2]:!text-gray-900 [&_h3]:!text-gray-900 [&_strong]:!text-gray-900 [&_a]:!text-orange-500 [&_blockquote]:!text-gray-600 [&_blockquote]:border-orange-300 [&_ul]:!list-disc [&_ol]:!list-decimal [&_ul]:pl-6 [&_ol]:pl-6"
+            className={NEWS_PROSE}
             dangerouslySetInnerHTML={{ __html: n.content_html || '<p class="text-gray-400 italic">Contenuto non ancora disponibile.</p>' }}
           />
 

@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
-import { getFilaments, createFilament, updateFilament, deleteFilament, exportFilamentsCSV, openExport } from '../lib/api';
+import { getFilaments, createFilament, updateFilament, deleteFilament, exportFilamentsCSV, openExport, muteLowStock } from '../lib/api';
+import { AssignCodesDialog } from '../components/AssignCodesDialog';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
@@ -9,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Textarea } from '../components/ui/textarea';
 import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert';
 import { Progress } from '../components/ui/progress';
-import { Plus, Pencil, Trash2, Cylinder, AlertTriangle, Download } from 'lucide-react';
+import { Plus, Pencil, Trash2, Cylinder, AlertTriangle, Download, BellOff, Search, Tag } from 'lucide-react';
 import { VariantInput } from '../components/VariantInput';
 import { FilamentCodeInput } from '../components/FilamentCodeInput';
 import { FilamentFilters } from '../components/FilamentFilters';
@@ -43,6 +44,8 @@ export default function FilamentsPage() {
   const [editingFilament, setEditingFilament] = useState(null);
   const [formData, setFormData] = useState(defaultFilament);
   const [filters, setFilters] = useState({ material: 'all', variant: 'all' });
+  const [search, setSearch] = useState('');
+  const [codesOpen, setCodesOpen] = useState(false);
 
   useEffect(() => {
     loadFilaments();
@@ -116,10 +119,19 @@ export default function FilamentsPage() {
   };
 
   // Filter low stock filaments
-  const lowStockFilaments = filaments.filter(f => f.remaining_grams < LOW_STOCK_THRESHOLD);
+  const lowStockFilaments = filaments.filter(f => f.remaining_grams < LOW_STOCK_THRESHOLD && !f.low_stock_muted);
+  const q = search.trim().toLowerCase();
   const visibleFilaments = filaments.filter(f =>
     (filters.material === 'all' || f.material_type === filters.material) &&
-    (filters.variant === 'all' || (f.variant || '') === filters.variant));
+    (filters.variant === 'all' || (f.variant || '') === filters.variant) &&
+    (!q || `${f.code || ''} ${filamentName(f)} ${f.color} ${f.brand}`.toLowerCase().includes(q)));
+  const setMuted = async (muted, ids) => {
+    try {
+      await muteLowStock(muted, ids);
+      toast.success(muted ? 'Avviso tacitato: ricomparirà al prossimo esaurimento dopo un rifornimento' : 'Avviso riattivato');
+      loadFilaments();
+    } catch { toast.error('Errore'); }
+  };
   const setVariant = (v) => setFormData(fd => ({ ...fd, variant: v, finish: finishForVariant(v) || fd.finish }));
 
   return (
@@ -130,6 +142,9 @@ export default function FilamentsPage() {
           <p className="text-muted-foreground mt-1">Gestisci il tuo inventario di filamenti</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={() => setCodesOpen(true)} disabled={!filaments.length} data-testid="assign-codes-btn">
+            <Tag className="w-4 h-4 mr-1.5" /> Assegna codici
+          </Button>
           <Button variant="outline" size="sm" onClick={() => openExport(exportFilamentsCSV())} data-testid="export-filaments-btn">
             <Download className="w-4 h-4 mr-1.5" /> CSV
           </Button>
@@ -338,7 +353,12 @@ export default function FilamentsPage() {
       {lowStockFilaments.length > 0 && (
         <Alert variant="destructive" className="border-red-500/50 bg-red-500/10" data-testid="low-stock-alert">
           <AlertTriangle className="h-4 w-4" />
-          <AlertTitle className="font-heading">Attenzione: Scorte Basse!</AlertTitle>
+          <AlertTitle className="font-heading flex items-center justify-between gap-2">
+            Attenzione: Scorte Basse!
+            <Button size="sm" variant="outline" className="h-7 text-xs border-red-500/40" onClick={() => setMuted(true, lowStockFilaments.map(f => f.id))} data-testid="mute-low-stock-btn">
+              <BellOff className="w-3.5 h-3.5 mr-1" />Tacita avviso
+            </Button>
+          </AlertTitle>
           <AlertDescription>
             {lowStockFilaments.length === 1 
               ? `Il filamento "${filamentName(lowStockFilaments[0])} ${lowStockFilaments[0].color}" ha meno di ${LOW_STOCK_THRESHOLD}g rimanenti.`
@@ -362,6 +382,8 @@ export default function FilamentsPage() {
         <AffiliateLinks placement="filaments_low_stock" />
       )}
 
+      <AssignCodesDialog open={codesOpen} onOpenChange={setCodesOpen} filaments={filaments} onSaved={loadFilaments} />
+
       {loading ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {[1, 2, 3].map(i => (
@@ -384,7 +406,13 @@ export default function FilamentsPage() {
         </Card>
       ) : (
         <>
-        <FilamentFilters filaments={filaments} filters={filters} onChange={setFilters} count={visibleFilaments.length} />
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="relative">
+            <Search className="w-4 h-4 absolute left-2.5 top-2 text-muted-foreground" />
+            <Input value={search} onChange={e => setSearch(e.target.value)} placeholder="Cerca codice, colore, marca..." className="h-8 w-64 pl-8 text-sm" data-testid="filament-search" />
+          </div>
+          <FilamentFilters filaments={filaments} filters={filters} onChange={setFilters} count={visibleFilaments.length} />
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {visibleFilaments.map(filament => {
             const usedPercent = ((filament.spool_weight_g - filament.remaining_grams) / filament.spool_weight_g) * 100;
@@ -393,7 +421,7 @@ export default function FilamentsPage() {
             return (
               <Card 
                 key={filament.id} 
-                className={`stat-card group ${isLowStock ? 'border-red-500/50' : ''}`} 
+                className={`stat-card group ${isLowStock && !filament.low_stock_muted ? 'border-red-500/50' : ''}`} 
                 data-testid={`filament-card-${filament.id}`}
               >
                 <CardContent className="p-4">
@@ -404,7 +432,12 @@ export default function FilamentsPage() {
                         <h3 className="font-heading font-semibold flex items-center gap-2">
                           {filamentName(filament)}
                           {filament.code && <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground" data-testid={`filament-code-${filament.id}`}>{filament.code}</span>}
-                          {isLowStock && <AlertTriangle className="w-4 h-4 text-red-500" />}
+                          {isLowStock && !filament.low_stock_muted && <AlertTriangle className="w-4 h-4 text-red-500" />}
+                          {isLowStock && filament.low_stock_muted && (
+                            <button type="button" title="Avviso tacitato - clicca per riattivarlo" onClick={() => setMuted(false, [filament.id])} data-testid={`unmute-${filament.id}`}>
+                              <BellOff className="w-4 h-4 text-muted-foreground hover:text-primary transition-colors" />
+                            </button>
+                          )}
                         </h3>
                         <p className="text-sm text-muted-foreground">{filament.brand} - {filament.color}</p>
                       </div>

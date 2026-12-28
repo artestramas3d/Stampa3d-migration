@@ -11,7 +11,7 @@ import { Badge } from '../components/ui/badge';
 import { Newspaper, Plus, Pencil, Trash2, Eye, Star, Image as ImageIcon, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { getAdminNews, createNews, updateNews, deleteNews } from '../lib/api';
-import { RichTextEditor } from '../components/RichTextEditor';
+import { NewsContentEditor } from '../components/NewsContentEditor';
 import { compressImageBase64 } from '../lib/imageCompress';
 
 const CATS = ['Novità', 'Guide', 'Offerte', 'Eventi', 'Aggiornamenti'];
@@ -153,7 +153,7 @@ export default function AdminNewsTab() {
             </div>
             <div className="sm:col-span-3 space-y-1">
               <Label className="text-xs">Contenuto</Label>
-              <RichTextEditor value={form.content_html} onChange={v => setForm({ ...form, content_html: v })} />
+              <NewsContentEditor value={form.content_html} onChange={v => setForm(f => ({ ...f, content_html: v }))} />
             </div>
             <div className="sm:col-span-3 flex items-center gap-6 pt-2">
               <label className="flex items-center gap-2 text-sm cursor-pointer">

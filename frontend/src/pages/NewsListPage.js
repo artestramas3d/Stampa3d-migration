@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { getPublicNews, getPublicNewsCategories } from '../lib/api';
+import { getPublicNews, getPublicNewsCategories, getNewsUnread } from '../lib/api';
 import { Newspaper, ArrowRight, Calendar, Eye, Home } from 'lucide-react';
 import { SeoHead } from '../components/SeoHead';
 
@@ -10,6 +10,11 @@ export default function NewsListPage() {
   const [cats, setCats] = useState([]);
   const [loading, setLoading] = useState(true);
   const activeCat = params.get('cat') || '';
+  const [unread, setUnread] = useState([]);
+
+  useEffect(() => {
+    if (document.cookie.includes('has_session=')) getNewsUnread().then(d => setUnread(d.ids)).catch(() => {});
+  }, []);
 
   useEffect(() => {
     setLoading(true);
@@ -57,7 +62,7 @@ export default function NewsListPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-            {items.map(n => <NewsCard key={n.id} n={n} />)}
+            {items.map(n => <NewsCard key={n.id} n={n} isNew={unread.includes(n.id)} />)}
           </div>
         )}
       </div>
@@ -65,7 +70,7 @@ export default function NewsListPage() {
   );
 }
 
-function NewsCard({ n }) {
+function NewsCard({ n, isNew }) {
   return (
     <Link to={`/news/${n.slug}`} className="group bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-lg hover:-translate-y-0.5 transition-all block" data-testid={`news-card-${n.slug}`}>
       <div className="aspect-[16/9] bg-gray-100 relative overflow-hidden">
@@ -75,6 +80,7 @@ function NewsCard({ n }) {
           <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-orange-100 to-pink-100"><Newspaper className="w-12 h-12 text-orange-300" /></div>
         )}
         <span className="absolute top-2 left-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/90 text-orange-600">{n.category}</span>
+        {isNew && <span className="absolute top-2 right-2 px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-500 text-white animate-pulse" data-testid={`news-new-${n.slug}`}>NUOVA</span>}
       </div>
       <div className="p-4 space-y-2">
         <h2 className="font-bold text-lg text-gray-900 line-clamp-2 group-hover:text-orange-600 transition-colors">{n.title}</h2>

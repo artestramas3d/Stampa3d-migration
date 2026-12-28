@@ -20,6 +20,7 @@ import { AffiliateLinks } from '../components/AffiliateLinks';
 import { toast } from 'sonner';
 import { FilamentColorDot } from '../components/FilamentColorDot';
 import { filamentName } from '../lib/filamentVariants';
+import { FilamentPicker } from '../components/FilamentPicker';
 import { useProductCatalog, ProductNameInput, CategorySelect } from '../components/ProductCatalog';
 import { DecimalInput } from '../components/DecimalInput';
 import { NumberSpinner } from '../components/NumberSpinner';
@@ -619,21 +620,7 @@ export default function CalculatorPage() {
                   return (
                     <div key={index} className="flex items-center gap-1.5 p-1.5 rounded-sm bg-muted/30 border border-border/40">
                       <FilamentColorDot color={filamentData?.color_hex || '#FFF'} color2={filamentData?.color_hex2} finish={filamentData?.finish} size="w-5 h-5" />
-                      <Select value={f.filament_id} onValueChange={(v) => updateFilament(index, 'filament_id', v)}>
-                        <SelectTrigger className="flex-1 min-w-0 h-7 text-xs [&>span]:min-w-0 [&>span]:truncate" data-testid={`filament-select-${index}`} title={filamentData ? `${filamentName(filamentData)} ${filamentData.color}${filamentData.brand ? ` - ${filamentData.brand}` : ''}` : ''}>
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {filaments.map(fil => (
-                            <SelectItem key={fil.id} value={fil.id}>
-                              <div className="flex items-center gap-1.5 min-w-0">
-                                <FilamentColorDot color={fil.color_hex} color2={fil.color_hex2} finish={fil.finish} size="w-3 h-3" className="shrink-0" />
-                                <span className="truncate">{filamentName(fil)} {fil.color}{fil.brand ? ` - ${fil.brand}` : ''}</span>
-                              </div>
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <FilamentPicker filaments={filaments} value={f.filament_id} onChange={(v) => updateFilament(index, 'filament_id', v)} testId={`filament-select-${index}`} />
                       <DecimalInput
                         value={f.grams_used}
                         onChange={(num) => updateFilament(index, 'grams_used', num)}
