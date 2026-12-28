@@ -285,6 +285,7 @@ class FilamentCreate(BaseModel):
     color_hex2: str = ""
     finish: str = "normale"  # normale|silk|metallic|marble|sparkle|galaxy|rainbow
     variant: str = ""
+    code: str = ""
     notes: str = ""
     remaining_grams: Optional[float] = None  # If not provided, defaults to spool_weight_g
 
@@ -298,6 +299,7 @@ class FilamentUpdate(BaseModel):
     color_hex2: Optional[str] = None
     finish: Optional[str] = None
     variant: Optional[str] = None
+    code: Optional[str] = None
     notes: Optional[str] = None
     remaining_grams: Optional[float] = None
 
@@ -330,6 +332,7 @@ class PurchaseCreate(BaseModel):
     notes: str = ""
     variant: str = ""
     finish: str = "normale"
+    code: str = ""
     # Filament integration
     filament_id: Optional[str] = None  # Link to existing filament
     create_filament: bool = True  # Auto-create or update filament
@@ -556,14 +559,37 @@ async def get_filaments(current_user: dict = Depends(get_current_user)):
             "color_hex2": doc.get("color_hex2", ""),
             "finish": doc.get("finish", "normale"),
             "variant": doc.get("variant", ""),
+            "code": doc.get("code", ""),
+            "last_spool_price": doc.get("last_spool_price", doc.get("spool_price", 0)),
             "notes": doc.get("notes", ""),
             "remaining_grams": remaining,
             "low_stock": remaining < 200
         })
     return result
 
+def _norm_code(code: Optional[str]) -> str:
+    code = (code or "").strip().upper()
+    if len(code) > 40 or not re.fullmatch(r"[A-Z0-9._\-/ ]*", code):
+        raise HTTPException(status_code=400, detail="Codice non valido (max 40 caratteri: lettere, numeri, - _ . /)")
+    return code
+
+async def _check_code_free(uid: str, code: str, exclude_id=None):
+    if not code:
+        return
+    q = {"user_id": uid, "code": code}
+    if exclude_id:
+        q["_id"] = {"$ne": exclude_id}
+    other = await db.filaments.find_one(q)
+    if other:
+        raise HTTPException(status_code=400, detail=f"Codice {code} gia' usato da {other.get('material_type', '')} {other.get('variant', '')} {other.get('color', '')}".replace("  ", " "))
+
+async def _find_by_code(uid: str, code: str):
+    return await db.filaments.find_one({"user_id": uid, "code": code}) if code else None
+
 @api_router.post("/filaments")
 async def create_filament(filament: FilamentCreate, current_user: dict = Depends(get_current_user)):
+    code = _norm_code(filament.code)
+    await _check_code_free(current_user["id"], code)
     cost_per_gram = filament.spool_price / filament.spool_weight_g if filament.spool_weight_g > 0 else 0
     remaining = filament.remaining_grams if filament.remaining_grams is not None else filament.spool_weight_g
     doc = {
@@ -578,6 +604,8 @@ async def create_filament(filament: FilamentCreate, current_user: dict = Depends
         "color_hex2": filament.color_hex2,
         "finish": filament.finish,
         "variant": filament.variant.strip(),
+        "code": code,
+        "last_spool_price": filament.spool_price,
         "notes": filament.notes,
         "remaining_grams": remaining,
         "created_at": datetime.now(timezone.utc).isoformat()
@@ -591,6 +619,10 @@ async def create_filament(filament: FilamentCreate, current_user: dict = Depends
 @api_router.put("/filaments/{filament_id}")
 async def update_filament(filament_id: str, filament: FilamentUpdate, current_user: dict = Depends(get_current_user)):
     update_data = {k: (v.strip() if k == "variant" else v) for k, v in filament.model_dump().items() if v is not None}
+    if "code" in update_data:
+        update_data["code"] = _norm_code(update_data["code"])
+        if ObjectId.is_valid(filament_id):
+            await _check_code_free(current_user["id"], update_data["code"], ObjectId(filament_id))
     if "spool_price" in update_data or "spool_weight_g" in update_data:
         existing = await db.filaments.find_one({"_id": ObjectId(filament_id), "user_id": current_user["id"]})
         if existing:
@@ -631,6 +663,7 @@ class BulkFilamentRow(BaseModel):
     color_hex2: str = ""
     finish: str = "normale"
     variant: str = ""
+    code: str = ""
     quantity_spools: int = 1
     spool_weight_g: float = 1000
     spool_price: float = 0
@@ -701,12 +734,15 @@ async def bulk_purchase_filaments(payload: BulkFilamentPurchase, current_user: d
         grams = r.spool_weight_g * r.quantity_spools
         price_total = r.spool_price * r.quantity_spools
         new_cpg = r.spool_price / r.spool_weight_g
-        existing = await db.filaments.find_one({
+        code = _norm_code(r.code)
+        existing = await _find_by_code(uid, code) or await db.filaments.find_one({
             "user_id": uid,
             "material_type": _ci(r.material_type),
             "color": _ci(r.color),
             "$and": [_ci_or_empty("brand", r.brand), _ci_or_empty("variant", r.variant)],
         })
+        if existing and code and existing.get("code") and existing["code"] != code:
+            raise HTTPException(status_code=400, detail=f"{r.material_type} {r.color} ha gia' il codice {existing['code']}, non {code}")
         if existing:
             old_rem = existing.get("remaining_grams")
             if old_rem is None:
@@ -714,17 +750,21 @@ async def bulk_purchase_filaments(payload: BulkFilamentPurchase, current_user: d
             old_rem = max(old_rem, 0)
             avg_cpg = (old_rem * existing.get("cost_per_gram", 0) + grams * new_cpg) / (old_rem + grams)
             spool_w = existing.get("spool_weight_g") or r.spool_weight_g
-            await db.filaments.update_one({"_id": existing["_id"]}, {"$set": {
-                "remaining_grams": old_rem + grams,
-                "cost_per_gram": avg_cpg,
-                "spool_price": round(avg_cpg * spool_w, 2),
-            }})
+            upd = {"remaining_grams": old_rem + grams, "cost_per_gram": avg_cpg,
+                   "spool_price": round(avg_cpg * spool_w, 2), "last_spool_price": r.spool_price}
+            if code and not existing.get("code"):
+                await _check_code_free(uid, code, existing["_id"])
+                upd["code"] = code
+            await db.filaments.update_one({"_id": existing["_id"]}, {"$set": upd})
             filament_id = str(existing["_id"])
             canon = {k: existing.get(k) or "" for k in ("material_type", "variant", "brand", "color")}
             updated += 1
         else:
+            await _check_code_free(uid, code)
             res = await db.filaments.insert_one({
                 "user_id": uid,
+                "code": code,
+                "last_spool_price": r.spool_price,
                 "material_type": r.material_type.strip(),
                 "color": r.color.strip(),
                 "brand": r.brand.strip(),
@@ -855,7 +895,8 @@ async def create_purchase(purchase: PurchaseCreate, current_user: dict = Depends
             filament_id = purchase.filament_id
         else:
             # Check if filament with same material/brand/color exists
-            existing = await db.filaments.find_one({
+            p_code = _norm_code(purchase.code)
+            existing = await _find_by_code(current_user["id"], p_code) or await db.filaments.find_one({
                 "user_id": current_user["id"],
                 "material_type": purchase.material_type,
                 "brand": purchase.brand,
@@ -865,9 +906,14 @@ async def create_purchase(purchase: PurchaseCreate, current_user: dict = Depends
             
             if existing:
                 # Update existing filament - add grams
+                last_price = purchase.price_total / purchase.quantity_spools if purchase.quantity_spools > 0 else purchase.price_total
+                upd = {"last_spool_price": round(last_price, 2)}
+                if p_code and not existing.get("code"):
+                    await _check_code_free(current_user["id"], p_code, existing["_id"])
+                    upd["code"] = p_code
                 await db.filaments.update_one(
                     {"_id": existing["_id"]},
-                    {"$inc": {"remaining_grams": purchase.grams_total}}
+                    {"$inc": {"remaining_grams": purchase.grams_total}, "$set": upd}
                 )
                 filament_id = str(existing["_id"])
             else:
@@ -875,8 +921,11 @@ async def create_purchase(purchase: PurchaseCreate, current_user: dict = Depends
                 spool_weight = purchase.grams_total / purchase.quantity_spools if purchase.quantity_spools > 0 else purchase.grams_total
                 spool_price = purchase.price_total / purchase.quantity_spools if purchase.quantity_spools > 0 else purchase.price_total
                 
+                await _check_code_free(current_user["id"], p_code)
                 filament_doc = {
                     "user_id": current_user["id"],
+                    "code": p_code,
+                    "last_spool_price": spool_price,
                     "material_type": purchase.material_type,
                     "color": purchase.color,
                     "brand": purchase.brand,

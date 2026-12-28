@@ -16,10 +16,12 @@ import { FilamentColorDot } from '../components/FilamentColorDot';
 import { DecimalInput } from '../components/DecimalInput';
 import { filamentName, variantOptions, finishForVariant } from '../lib/filamentVariants';
 import { VariantInput } from '../components/VariantInput';
+import { FilamentCodeInput } from '../components/FilamentCodeInput';
 
 const MATERIAL_TYPES = ['PLA', 'PETG', 'ABS', 'TPU', 'ASA', 'Nylon', 'PLA+', 'PETG-CF', 'Altro'];
 
 const defaultPurchase = {
+  code: '',
   date: new Date().toISOString().split('T')[0],
   material_type: 'PLA',
   variant: '',
@@ -178,6 +180,19 @@ export default function PurchasesPage() {
                     onChange={(e) => setFormData({...formData, date: e.target.value})}
                     className="font-mono"
                   />
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Codice articolo</Label>
+                  <FilamentCodeInput value={formData.code} filaments={filaments} data-testid="purchase-code-input" className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                    onChange={(v) => setFormData(fd => ({ ...fd, code: v }))}
+                    onMatch={(f) => setFormData(fd => {
+                      const qty = fd.quantity_spools || 1;
+                      return { ...fd, code: f.code, material_type: f.material_type, variant: f.variant || '', brand: f.brand || '', color: f.color,
+                        color_hex: f.color_hex || '#FFFFFF', color_hex2: f.color_hex2 || '', finish: f.finish || 'normale',
+                        grams_total: (f.spool_weight_g || 1000) * qty, price_total: Math.round((f.last_spool_price ?? f.spool_price ?? 0) * qty * 100) / 100 };
+                    })} />
+                  <p className="text-[11px] text-muted-foreground italic">Scrivi un codice già usato e i dati si compilano da soli: controlla solo il prezzo.</p>
                 </div>
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

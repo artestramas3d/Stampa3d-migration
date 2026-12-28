@@ -8,13 +8,14 @@ import { Copy, Trash2, Plus, Save, BookmarkPlus, X, Keyboard } from 'lucide-reac
 import { toast } from 'sonner';
 import { FilamentColorDot, FINISH_PRESETS } from './FilamentColorDot';
 import { VariantInput } from './VariantInput';
+import { FilamentCodeInput } from './FilamentCodeInput';
 import { variantOptions, finishForVariant } from '../lib/filamentVariants';
 
 const MATERIALS = ['PLA', 'PETG', 'ABS', 'TPU', 'ASA', 'Nylon', 'PLA+', 'PETG-CF'];
 const today = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
 let rid = 0;
 const newRow = (base = {}) => ({
-  _id: ++rid, material_type: 'PLA', variant: '', brand: '', color: '', color_hex: '#FFFFFF', color_hex2: '',
+  _id: ++rid, code: '', material_type: 'PLA', variant: '', brand: '', color: '', color_hex: '#FFFFFF', color_hex2: '',
   finish: 'normale', quantity_spools: 1, spool_weight_g: 1000, spool_price: 0, ...base,
 });
 const num = (v) => { const n = parseFloat(String(v).replace(',', '.')); return isNaN(n) ? 0 : n; };
@@ -39,7 +40,7 @@ export function BulkPurchaseDialog({ open, onOpenChange, filaments, onSaved }) {
 
   useEffect(() => {
     if (pendingFocus.current === null || !tableRef.current) return;
-    const el = tableRef.current.querySelector(`[data-cell="${pendingFocus.current}-material_type"]`);
+    const el = tableRef.current.querySelector(`[data-cell="${pendingFocus.current}-code"]`);
     pendingFocus.current = null;
     el?.focus(); el?.select?.();
   }, [rows]);
@@ -82,8 +83,8 @@ export function BulkPurchaseDialog({ open, onOpenChange, filaments, onSaved }) {
     insertAfter(idx, newRow({ material_type, variant, brand, finish, spool_weight_g, spool_price }));
   };
 
-  const isExisting = (r) => r.color.trim() && filaments.some(f =>
-    norm(f.material_type) === norm(r.material_type) && norm(f.variant) === norm(r.variant) && norm(f.brand) === norm(r.brand) && norm(f.color) === norm(r.color));
+  const isExisting = (r) => (r.code && filaments.some(f => (f.code || '') === r.code.trim().toUpperCase())) || (r.color.trim() && filaments.some(f =>
+    norm(f.material_type) === norm(r.material_type) && norm(f.variant) === norm(r.variant) && norm(f.brand) === norm(r.brand) && norm(f.color) === norm(r.color)));
 
   const valid = rows.filter(r => r.color.trim() && r.material_type.trim());
   const totSpools = valid.reduce((s, r) => s + qty(r.quantity_spools), 0);
@@ -130,14 +131,14 @@ export function BulkPurchaseDialog({ open, onOpenChange, filaments, onSaved }) {
           <table className="w-full text-sm" data-testid="bulk-table">
             <thead className="bg-muted/50 text-xs uppercase tracking-wider text-muted-foreground">
               <tr>
-                {['Preset', 'Materiale', 'Variante', 'Brand', 'Colore', 'Hex', 'Effetto', 'Qtà', 'Peso (g)', '€/bobina', 'Totale', ''].map(h => (
+                {['Codice', 'Preset', 'Materiale', 'Variante', 'Brand', 'Colore', 'Hex', 'Effetto', 'Qtà', 'Peso (g)', '€/bobina', 'Totale', ''].map(h => (
                   <th key={h} className="px-2 py-2 text-left font-semibold whitespace-nowrap">{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {rows.map((r, idx) => (
-                <BulkRow key={r._id} r={r} idx={idx} presets={presets} existing={isExisting(r)} variants={variantOptions(r.material_type, filaments, presets)}
+                <BulkRow key={r._id} r={r} idx={idx} presets={presets} existing={isExisting(r)} filaments={filaments} variants={variantOptions(r.material_type, filaments, presets)}
                   onChange={p => update(r._id, p)} onPreset={pid => applyPreset(r._id, pid)}
                   onKeyDown={e => onKeyDown(e, idx)} onDuplicate={() => duplicate(idx)}
                   onRemove={() => remove(r._id)} onSavePreset={() => saveAsPreset(r)} />
@@ -181,7 +182,7 @@ function PresetChips({ presets, onRemove }) {
   );
 }
 
-function BulkRow({ r, idx, presets, existing, variants, onChange, onPreset, onKeyDown, onDuplicate, onRemove, onSavePreset }) {
+function BulkRow({ r, idx, presets, existing, variants, filaments, onChange, onPreset, onKeyDown, onDuplicate, onRemove, onSavePreset }) {
   const field = (key, props = {}) => (
     <input value={r[key]} onChange={e => onChange({ [key]: e.target.value })} onKeyDown={onKeyDown}
       data-cell={`${r._id}-${key}`} data-testid={`bulk-row-${idx}-${key}`} className={cell} {...props} />
@@ -189,6 +190,11 @@ function BulkRow({ r, idx, presets, existing, variants, onChange, onPreset, onKe
   const total = qty(r.quantity_spools) * num(r.spool_price);
   return (
     <tr className="border-t hover:bg-muted/20 transition-colors" data-testid={`bulk-row-${idx}`}>
+      <td className="px-1.5 py-1 min-w-[110px]">
+        <FilamentCodeInput value={r.code} filaments={filaments} onKeyDown={onKeyDown} className={cell} data-cell={`${r._id}-code`} data-testid={`bulk-row-${idx}-code`}
+          onChange={(v) => onChange({ code: v })}
+          onMatch={(f) => onChange({ code: f.code, material_type: f.material_type, variant: f.variant || '', brand: f.brand || '', color: f.color, color_hex: f.color_hex || '#FFFFFF', color_hex2: f.color_hex2 || '', finish: f.finish || 'normale', spool_weight_g: f.spool_weight_g || 1000, spool_price: f.last_spool_price ?? f.spool_price ?? 0 })} />
+      </td>
       <td className="px-1.5 py-1 min-w-[130px]">
         <select value="" onChange={e => onPreset(e.target.value)} onKeyDown={onKeyDown} className={cell} data-testid={`bulk-row-${idx}-preset`}>
           <option value="">—</option>

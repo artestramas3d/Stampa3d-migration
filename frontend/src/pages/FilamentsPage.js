@@ -11,6 +11,7 @@ import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert';
 import { Progress } from '../components/ui/progress';
 import { Plus, Pencil, Trash2, Cylinder, AlertTriangle, Download } from 'lucide-react';
 import { VariantInput } from '../components/VariantInput';
+import { FilamentCodeInput } from '../components/FilamentCodeInput';
 import { FilamentFilters } from '../components/FilamentFilters';
 import { variantOptions, finishForVariant, filamentName } from '../lib/filamentVariants';
 import { toast } from 'sonner';
@@ -22,6 +23,7 @@ const MATERIAL_TYPES = ['PLA', 'PETG', 'ABS', 'TPU', 'ASA', 'Nylon', 'PLA+', 'PE
 const LOW_STOCK_THRESHOLD = 200; // grams
 
 const defaultFilament = {
+  code: '',
   material_type: 'PLA',
   variant: '',
   color: '',
@@ -81,6 +83,7 @@ export default function FilamentsPage() {
     setFormData({
       material_type: filament.material_type,
       variant: filament.variant || '',
+      code: filament.code || '',
       color: filament.color,
       brand: filament.brand,
       spool_weight_g: filament.spool_weight_g,
@@ -169,6 +172,13 @@ export default function FilamentsPage() {
                     data-testid="brand-input"
                   />
                 </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label>Codice articolo (opzionale)</Label>
+                <FilamentCodeInput value={formData.code} onChange={(v) => setFormData(fd => ({ ...fd, code: v }))} filaments={[]}
+                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring" data-testid="filament-code-input" />
+                <p className="text-[11px] text-muted-foreground italic">Un codice tuo, es. BL10501: negli acquisti lo scrivi e i dati si compilano da soli.</p>
               </div>
 
               <div className="space-y-2">
@@ -392,6 +402,7 @@ export default function FilamentsPage() {
                       <div>
                         <h3 className="font-heading font-semibold flex items-center gap-2">
                           {filamentName(filament)}
+                          {filament.code && <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground" data-testid={`filament-code-${filament.id}`}>{filament.code}</span>}
                           {isLowStock && <AlertTriangle className="w-4 h-4 text-red-500" />}
                         </h3>
                         <p className="text-sm text-muted-foreground">{filament.brand} - {filament.color}</p>
